@@ -48,8 +48,9 @@ test('toStatUnit converts energy and volume units to kWh and m³', () => {
 });
 
 test('monthly stats come from recorder statistics, including T1/T2 counters and gas', async () => {
-  const now = new Date('2026-11-20T12:00:00+01:00').getTime();
-  const monthStart = new Date('2026-11-01T00:00:00+01:00').getTime();
+  // Lokale tijd: de kaart rekent "deze maand" vanaf lokale middernacht, ongeacht de tijdzone van de testmachine.
+  const now = new Date(2026, 10, 20, 12).getTime();
+  const monthStart = new Date(2026, 10, 1).getTime();
   const cfg = normalizeConfig({
     type: 'custom:energy-flow-card-pro',
     pricing: { mode: 'fixed', import_price: 0.3, export_price: 0.1, gas_price: 1.5 },
@@ -97,8 +98,8 @@ test('monthly stats come from recorder statistics, including T1/T2 counters and 
 });
 
 test('stats fall back to raw history for counters without statistics', async () => {
-  const now = new Date('2026-11-20T12:00:00+01:00').getTime();
-  const start = new Date('2026-11-20T00:00:00+01:00').getTime();
+  const now = new Date(2026, 10, 20, 12).getTime();
+  const start = new Date(2026, 10, 20).getTime();
   const cfg = normalizeConfig({
     type: 'custom:energy-flow-card-pro',
     nodes: [{ name: 'Net', type: 'grid', energy_import_entity: 'sensor.imp', energy_export_entity: 'sensor.exp' }],
