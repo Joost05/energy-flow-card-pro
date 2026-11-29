@@ -20,7 +20,7 @@
 | Versie in `package.json` | `1.1.0` op `main` (sinds merge PR #14, `11d19d0`) |
 | Laatste GitHub-release | `v1.1.0` (2026-11-29, asset `energy-flow-card-pro.js` 168.741 bytes), gecontroleerd 2026-11-29 |
 | Laatste `CHANGELOG.md`-vermelding | `[1.1.0] - 2026-11-29` (1.0.1–1.0.4 aangevuld) |
-| Workflows | `validate.yaml` (HACS + sinds feature-branch ook typecheck/tests/build), `release.yml`, `ha-compatibility-watch.yml` |
+| Workflows | `validate.yaml` (HACS + typecheck/tests/build), `release.yml`, `ha-compatibility-watch.yml` (uitgeschakeld op GitHub sinds 2026-11-29; bestand staat er nog) |
 | Branches naast `main` | `fix-mobile-price-overlap`, `improve-diagnostics-history-option`, `feature/stats-gas-energy-dashboard` |
 | Laatste commit `main` | 2026-10-25: merge van PR #9 (`improve-diagnostics-history-option`) |
 
@@ -36,6 +36,14 @@
 | EFC-05 | Energie-dashboard-import: controleren met de echte `energy/get_prefs` van de gebruiker (vooral nieuwere `power`/`stat_rate`-velden) | Open |
 
 ## 4. Changelog (nieuwe vermeldingen bovenaan)
+
+### 2026-11-29: compatibility-issues gesloten, workflow uitgeschakeld
+
+- **Branch:** `docs/status-v1.1.0-released` (PR #16). **Versie:** 1.1.0.
+- **Gewijzigde bestanden:** `PROJECT_STATUS.md`. Geen code of workflowbestanden gewijzigd of verwijderd.
+- **Op GitHub (op verzoek van de gebruiker):** issues #7, #10, #11, #12 en #13 ("Compatibility check: Home Assistant …", aangemaakt door github-actions) gesloten als "not planned". Workflow "Home Assistant compatibility watch" (id 362599221) uitgeschakeld via de API; status `disabled_manually`. Het bestand `.github/workflows/ha-compatibility-watch.yml` blijft staan; weer aanzetten kan via Actions → de workflow → "Enable workflow".
+- **Tests/build:** niet nodig.
+- **Vervolgstap:** geen; EFC-04/EFC-05 blijven open.
 
 ### 2026-11-29: v1.1.0 uitgebracht
 
