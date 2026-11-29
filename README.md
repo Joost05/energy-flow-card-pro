@@ -21,6 +21,11 @@ It is designed to scale from a simple **Home / Grid / PV / Battery** overview to
 - Automatic calculated **L1** fallback for meters that expose total + L2 + L3 only
 - Optional pricing with fixed tariffs or Home Assistant price entities
 - Home energy/cost statistics for **today / this week / this month**
+- Gas node with flow (m³/h), daily usage and gas cost — kept out of the electrical balance
+- Week/month statistics from Home Assistant long-term statistics, including T1/T2 counters
+- Electricity price chart for today/tomorrow (Nord Pool, ENTSO-e, EnergyZero, Frank Energie, Zonneplan)
+- Import from the Home Assistant Energy dashboard in the visual editor
+- Battery time to full/empty, configurable power warnings and an optional grid CO₂ sensor
 - Demo mode for safe testing without sensors
 - Dutch and English UI following the Home Assistant frontend language
 - Curated color presets in the visual editor
@@ -198,7 +203,9 @@ The Grid popup can show:
 - cost at this moment
 - signed daily financial result (`export revenue - import cost`)
 
-The Home popup can show **Today / This week / This month** energy and cost statistics when enough energy counters are configured.
+The Home popup can show **Today / This week / This month** energy and cost statistics when enough energy counters are configured. These come from Home Assistant's long-term statistics, so monthly totals stay correct after the 10-day history purge.
+
+With a dynamic price sensor, the Grid popup also shows today's and tomorrow's prices as a bar chart with the cheapest 3-hour window. A `gas` node adds gas usage and cost. See [configuration](docs/configuration.md) for all options.
 
 ## Diagnostics
 
@@ -226,6 +233,8 @@ The card can flag:
 ## Visual editor
 
 The built-in visual editor is the easiest way to add devices, assign entities, configure groups, colors, pricing and preview the layout.
+
+Use **Import from Energy dashboard** to take over grid (including T1/T2), solar, battery, gas, individual devices (with their `included_in_stat` hierarchy) and tariffs from Home Assistant's Energy settings. Existing devices are never removed; only empty fields are filled in.
 
 <p align="center">
   <img src="docs/images/editor-mobile.jpg" alt="Energy Flow Card Pro editor on mobile" width="420">

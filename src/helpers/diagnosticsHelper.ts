@@ -47,6 +47,7 @@ function primaryPowerEntities(node: EnergyNode): string[] {
     return [node.config.charge_power_entity, node.config.discharge_power_entity];
   }
   const id = node.config.power_entity ?? node.config.production_entity;
+  if (!id && node.type === 'gas' && node.config.energy_total_entity) return [node.config.energy_total_entity];
   return id ? [id] : [];
 }
 
@@ -114,7 +115,7 @@ function sourceBalanceAtHome(
     if (conn.from !== homeId && conn.to !== homeId) continue;
     const otherId = conn.from === homeId ? conn.to : conn.from;
     const other = byId.get(otherId);
-    if (!other || other.role === 'consumer') continue;
+    if (!other || other.role === 'consumer' || other.type === 'gas') continue;
     total++;
     const flow = flows.get(conn.id);
     if (flow === null || flow === undefined) continue;
@@ -163,7 +164,8 @@ export function computeDiagnostics(
           continue;
         }
         const age = entityAgeMinutes(hass, entityId, now);
-        if (age !== null && age > staleMinutes) {
+        // Een gasmeter verandert niet zolang er geen gas wordt gebruikt; dat is geen verouderde sensor.
+        if (age !== null && age > staleMinutes && node.type !== 'gas') {
           add(byNode, node.id, { code: 'sensor_stale', severity: 'warning', labelKey: 'diag_sensor_stale', detail: entityId, minutes: age });
         }
       }
@@ -222,6 +224,15 @@ export function computeDiagnostics(
         }
       }
     }
+  }
+
+  // Ingestelde vermogensdrempel (bijvoorbeeld hoofdzekering of laadpaal): waarschuwing boven de grens.
+  for (const node of nodes) {
+    const limit = Number(node.config.warning_power);
+    if (!Number.isFinite(limit) || limit <= 0) continue;
+    const watts = readings.get(node.id)?.watts;
+    if (watts === null || watts === undefined || Math.abs(watts) <= limit) continue;
+    add(byNode, node.id, { code: 'power_above_threshold', severity: 'warning', labelKey: 'diag_power_above_threshold', watts: Math.abs(watts) });
   }
 
   propagateDescendantIssues(nodes, connections, byNode);

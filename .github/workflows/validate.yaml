@@ -13,3 +13,21 @@ jobs:
       - uses: hacs/action@main
         with:
           category: plugin
+
+  checks:
+    name: Typecheck, tests and build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Check and build
+        run: npm run check

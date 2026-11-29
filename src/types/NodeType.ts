@@ -11,6 +11,7 @@ export const NODE_TYPES = [
   'boiler',
   'airco',
   'backup',
+  'gas',
 ] as const;
 
 export type NodeType = (typeof NODE_TYPES)[number];
@@ -42,6 +43,8 @@ const ALIASES: Record<string, NodeType> = {
   ups: 'backup',
   noodstroom: 'backup',
   back_up: 'backup',
+  aardgas: 'gas',
+  natural_gas: 'gas',
 };
 
 /** Leest een type uit de configuratie; accepteert ook een paar bekende aliassen ("pv", "warmtepomp"…). */
@@ -58,6 +61,7 @@ export function roleOf(type: NodeType): NodeRole {
     case 'solar':
     case 'producer':
     case 'generator':
+    case 'gas':
       return 'source';
     case 'grid':
     case 'battery':
@@ -68,4 +72,9 @@ export function roleOf(type: NodeType): NodeRole {
 }
 
 /** Home, Grid, PV en Battery krijgen standaard een icoon; bij andere apparaten is het optioneel. */
-export const TYPES_WITH_DEFAULT_ICON: ReadonlySet<NodeType> = new Set<NodeType>(['home', 'grid', 'solar', 'battery', 'backup']);
+export const TYPES_WITH_DEFAULT_ICON: ReadonlySet<NodeType> = new Set<NodeType>(['home', 'grid', 'solar', 'battery', 'backup', 'gas']);
+
+/** Gas is geen elektrische stroom: telt niet mee in de energiebalans van Home. */
+export function isNonElectric(type: NodeType): boolean {
+  return type === 'gas';
+}

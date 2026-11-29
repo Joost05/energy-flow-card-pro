@@ -1,6 +1,6 @@
 import type { NodeReading } from '../helpers/flowHelper';
 import { t } from '../helpers/i18n';
-import { formatPercent, formatPower, PowerFormat } from '../helpers/stateHelper';
+import { formatGasRate, formatPercent, formatPower, PowerFormat } from '../helpers/stateHelper';
 import type { EnergyNode } from '../models/Node';
 import type { Point } from '../layout/AutoLayout';
 import { EntityStatus, hasValue, statusSymbol } from '../types/EntityStatus';
@@ -30,7 +30,7 @@ export interface DescribeContext {
   language?: string;
 }
 
-const DEFAULT_NAMES: Record<string, string> = { home: 'home', grid: 'grid', solar: 'solar', battery: 'battery', backup: 'type_backup' };
+const DEFAULT_NAMES: Record<string, string> = { home: 'home', grid: 'grid', solar: 'solar', battery: 'battery', backup: 'type_backup', gas: 'type_gas' };
 
 export function displayNameOf(node: EnergyNode, language?: string): string {
   if (node.name) return node.name;
@@ -44,7 +44,14 @@ export function describeNode(node: EnergyNode, reading: NodeReading, ctx: Descri
   if (hasValue(status) && reading.charging) status = EntityStatus.Charging;
 
   const symbol = statusSymbol(status);
-  const valueText = symbol ?? formatPower(reading.watts ?? 0, powerFormat);
+  let valueText = symbol ?? formatPower(reading.watts ?? 0, powerFormat);
+  if (node.type === 'gas') {
+    // Gas zonder debietsensor toont het verbruik van vandaag; met debietsensor het actuele debiet in m³/h.
+    if (reading.display) {
+      valueText = reading.display;
+      status = reading.watts === null ? EntityStatus.Valid : status;
+    } else if (!symbol) valueText = formatGasRate(reading.watts ?? 0);
+  }
 
   const view: NodeView = { displayName: displayNameOf(node, language), status, valueText };
 
@@ -55,11 +62,24 @@ export function describeNode(node: EnergyNode, reading: NodeReading, ctx: Descri
   }
 
   if (hasValue(status) && reading.watts !== null && reading.watts !== 0) {
-    if (node.type === 'battery') view.subtitle = t(reading.watts < 0 ? 'charging' : 'discharging', language);
+    if (node.type === 'battery') {
+      view.subtitle = t(reading.watts < 0 ? 'charging' : 'discharging', language);
+      if (reading.minutesToTarget !== undefined) view.subtitle += ` · ${formatDuration(reading.minutesToTarget, language)}`;
+    }
     else if (node.type === 'grid') view.subtitle = t(reading.watts < 0 ? 'exporting' : 'importing', language);
     else if (node.type === 'ev_charger') view.subtitle = t('charging', language);
   }
+  if (node.type === 'gas' && reading.display) view.subtitle = t('today', language);
   return view;
+}
+
+/** 135 → "2u 15m" / "2h 15m"; 40 → "40m". */
+export function formatDuration(minutes: number, language?: string): string {
+  const h = Math.floor(minutes / 60);
+  const m = Math.round(minutes % 60);
+  const hour = (language ?? '').toLowerCase().startsWith('nl') ? 'u' : 'h';
+  if (h === 0) return `${m}m`;
+  return m === 0 ? `${h}${hour}` : `${h}${hour} ${m}m`;
 }
 
 export interface NodeElement {
@@ -113,6 +133,13 @@ function glyph(type: string): SVGGElement {
         svg('rect', { x: 4, y: 6, width: 16, height: 12, rx: 2.2 }),
         svg('circle', { cx: 10, cy: 12, r: 3.1 }),
         svg('path', { d: 'M13.3 12 H17 M17 9.6 V14.4 M6.5 18 V20 M17.5 18 V20' }),
+      );
+      break;
+    case 'gas':
+      // Vlam met een kleine binnenvlam.
+      g.append(
+        svg('path', { d: 'M12 3 C12.5 7 17.5 9 17.5 14.2 A5.5 5.5 0 0 1 6.5 14.2 C6.5 11 8.6 9.3 9.4 7.4 C10.4 9 11 10 11.6 10.4 C12.3 8.2 12.4 5.6 12 3 Z' }),
+        svg('path', { d: 'M12 13 C13.6 14.4 14.4 15.6 14.4 16.9 A2.4 2.4 0 0 1 9.6 16.9 C9.6 15.6 10.6 14.4 12 13 Z' }),
       );
       break;
     default:
@@ -218,6 +245,7 @@ export function createNodeElement(
     setAttr(g, 'aria-label', [view.displayName, view.socText, view.valueText, view.subtitle].filter(Boolean).join(', '));
     setText(title, view.displayName);
     setText(value, view.valueText);
+    value.classList.toggle('long', view.valueText.length > 8);
     setText(label, truncate(view.displayName, labelSide ? 11 : 18));
     setText(nameIn, truncate(view.displayName, 11));
     setText(socText, view.socText ?? '');

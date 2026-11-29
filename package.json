@@ -1,6 +1,6 @@
 {
   "name": "energy-flow-card-pro",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Energy Flow Card Pro for Home Assistant: live energy flows, hierarchical consumers, replay, diagnostics, configurable colors and electricity pricing.",
   "private": true,
   "scripts": {
@@ -10,8 +10,8 @@
     "check": "npm run typecheck && npm test && npm run build"
   },
   "devDependencies": {
-    "esbuild": "*",
-    "tsx": "*",
-    "typescript": "*"
+    "esbuild": "~0.28.2",
+    "tsx": "~4.23.15",
+    "typescript": "~7.0.2"
   }
 }

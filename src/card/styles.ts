@@ -76,6 +76,7 @@ ha-card.fallback {
 .type-backup { --c: var(--efc-backup, #c95a8a); }
 .type-generator { --c: var(--efc-generator, #cf6a4e); }
 .type-producer { --c: var(--efc-producer, #b5a220); }
+.type-gas { --c: var(--efc-gas, #e5793b); }
 .type-consumer, .type-heat_pump, .type-boiler, .type-airco { --c: var(--efc-consumer, #2fa4b8); }
 
 /* Verbindingen */
@@ -118,6 +119,7 @@ ha-card.fallback {
 .layout-flow .node[data-status="valid"] .halo,
 .layout-flow .node[data-status="charging"] .halo { opacity: 0.12; }
 
+.value.long { font-size: 12px; }
 .node[data-status="zero"] .value { fill: var(--secondary-text-color, #727272); font-weight: 500; }
 .node[data-status="invalid"], .node[data-status="unknown"] { opacity: 0.72; }
 .node[data-status="invalid"] .ring, .node[data-status="unknown"] .ring {
@@ -170,6 +172,13 @@ ha-card.fallback {
 .graph .area { fill: var(--c); opacity: 0.14; }
 .graph .zero { stroke: var(--divider-color, #cfcfcf); stroke-dasharray: 3 3; }
 .graph .axis { fill: var(--secondary-text-color, #727272); font-size: 10.5px; }
+.price-graph .bar { fill: var(--c, #5a78d1); opacity: 0.45; }
+.price-graph .bar.cheapest { fill: var(--success-color, #43a047); opacity: 0.8; }
+.price-graph .bar.priciest { fill: var(--error-color, #db4437); opacity: 0.7; }
+.price-graph .bar.negative { fill: var(--success-color, #43a047); opacity: 0.6; }
+.price-graph .bar.current { fill: var(--primary-text-color, #212121); opacity: 0.9; }
+.price-graph .day-split { stroke: var(--divider-color, #cfcfcf); stroke-dasharray: 2 3; }
+.price-hint { margin: 6px 0 0; font-size: 12px; color: var(--secondary-text-color, #727272); }
 .interactive-graph { touch-action: none; cursor: crosshair; overscroll-behavior: contain; }
 .inspect-hit { pointer-events: all; cursor: crosshair; outline: none; }
 .inspect-marker { stroke: var(--primary-text-color, #fff); stroke-width: 1; stroke-dasharray: 3 3; opacity: 0.7; pointer-events: none; }

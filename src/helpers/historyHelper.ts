@@ -1,5 +1,5 @@
 import type { Hass } from '../types/hass';
-import { parsePower } from './stateHelper';
+import { parsePower, powerUnitFactor } from './stateHelper';
 
 export interface HistoryPoint {
   /** Tijdstip in ms sinds epoch. */
@@ -100,8 +100,5 @@ export function bucketize(points: readonly HistoryPoint[], start: number, end: n
 
 /** Eenheidsfactor naar W voor een entiteit, op basis van haar eenheid. */
 export function unitFactor(unit: unknown): number {
-  const u = typeof unit === 'string' ? unit.trim().toLowerCase() : '';
-  if (u === 'kw') return 1000;
-  if (u === 'mw') return 1_000_000;
-  return 1;
+  return powerUnitFactor(unit);
 }

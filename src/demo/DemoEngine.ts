@@ -1,4 +1,4 @@
-import { isCharging, NodeReading } from '../helpers/flowHelper';
+import { batteryMinutesToTarget, isCharging, NodeReading } from '../helpers/flowHelper';
 import type { EnergyNode } from '../models/Node';
 import { EntityStatus } from '../types/EntityStatus';
 
@@ -16,6 +16,10 @@ function reading(node: EnergyNode, watts: number, soc?: number): NodeReading {
   };
   r.charging = isCharging(node, r.watts);
   if (soc !== undefined) r.soc = { status: EntityStatus.Valid, value: Math.round(soc) };
+  if (node.type === 'battery') {
+    const minutes = batteryMinutesToTarget(r.watts, soc ?? null, node.config);
+    if (minutes !== null) r.minutesToTarget = minutes;
+  }
   return r;
 }
 
@@ -83,6 +87,11 @@ export function demoReadings(nodes: readonly EnergyNode[], t: number): Map<strin
       }
       case 'consumer': {
         watts = 180 + 120 * (0.5 + 0.5 * wave(t, 11, i));
+        break;
+      }
+      case 'gas': {
+        // Thermisch vermogen van de cv-ketel; telt niet mee in de elektrische balans.
+        watts = Math.max(0, 0.45 + 0.4 * wave(t, 31)) * 9769;
         break;
       }
       default:
