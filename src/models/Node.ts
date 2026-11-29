@@ -46,6 +46,18 @@ export interface NodeConfig extends Partial<Record<AdvancedField, string>> {
   /** Alleen voor verbruikers: hangt dit apparaat achter Home, een backup of een andere verbruiker (naam of id)? Zonder deze optie hangt het aan Home. */
   connected_to?: string;
   entities?: ExtraEntity[];
+  /** Net: extra importtellers die bij `energy_import_entity` worden opgeteld (bijvoorbeeld T1 en T2). */
+  energy_import_entities?: string[];
+  /** Net: extra exporttellers die bij `energy_export_entity` worden opgeteld. */
+  energy_export_entities?: string[];
+  /** Waarschuwing (badge en diagnose) zodra het vermogen van deze node boven deze waarde in W komt. */
+  warning_power?: number;
+  /** Batterij: bruikbare capaciteit in kWh, voor de geschatte tijd tot vol of leeg. */
+  capacity_kwh?: number;
+  /** Batterij: ondergrens van de laadtoestand in % (standaard 0) voor "tijd tot leeg". */
+  min_soc?: number;
+  /** Batterij: bovengrens van de laadtoestand in % (standaard 100) voor "tijd tot vol". */
+  max_soc?: number;
   /** Interne markering voor een virtuele groep-node. */
   group_members?: string[];
 }
@@ -134,6 +146,8 @@ export function advancedFieldsFor(type: NodeType): AdvancedField[] {
       return ['voltage_entity', 'current_entity', 'energy_today_entity', 'energy_total_entity'];
     case 'home':
       return [];
+    case 'gas':
+      return ['energy_total_entity', 'energy_today_entity'];
     default:
       return ['energy_today_entity', 'energy_total_entity'];
   }
@@ -150,5 +164,7 @@ export function fieldLabelKey(field: AdvancedField, type?: NodeType): string {
     type === 'backup';
   if (consumptionType && field === 'energy_today_entity') return 'energy_consumed_today';
   if (consumptionType && field === 'energy_total_entity') return 'energy_consumed_total';
+  if (type === 'gas' && field === 'energy_today_entity') return 'gas_today';
+  if (type === 'gas' && field === 'energy_total_entity') return 'gas_total';
   return field.replace(/_entity$/, '');
 }

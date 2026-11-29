@@ -7,7 +7,8 @@ export interface EntityReading {
   value: number | null;
 }
 
-export type PowerFormat = 'w' | 'kw' | 'auto';
+/** 'gas' is intern: thermisch vermogen weer tonen als debiet in m³/h. Niet instelbaar in YAML. */
+export type PowerFormat = 'w' | 'kw' | 'auto' | 'gas';
 
 // Home Assistant gebruikt een punt als decimaalteken; alles anders is voor ons geen getal.
 const NUMBER_PATTERN = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/;
@@ -28,10 +29,34 @@ export function parsePower(value: unknown, unit?: unknown): number | null {
     return null;
   }
   if (!Number.isFinite(n)) return null;
-  const u = typeof unit === 'string' ? unit.trim().toLowerCase() : '';
-  if (u === 'kw') n *= 1000;
-  else if (u === 'mw') n *= 1_000_000;
-  return n;
+  return n * powerUnitFactor(unit);
+}
+
+/**
+ * Thermisch vermogen van 1 m³/h aardgas in W (35,17 MJ/m³ ≈ 9,77 kWh/m³, Gronings/Europees gemiddelde).
+ * Alleen gebruikt om een gasdebiet in dezelfde schaal als elektrisch vermogen te laten stromen;
+ * op de kaart wordt gas altijd weer in m³/h getoond.
+ */
+export const GAS_W_PER_M3H = 9769;
+
+/** Factor van de eenheid van een sensor naar W. Gasdebiet (m³/h, L/min ...) wordt thermisch vermogen. */
+export function powerUnitFactor(unit: unknown): number {
+  const u = typeof unit === 'string' ? unit.trim().toLowerCase().replace('m3', 'm³').replace('ft3', 'ft³') : '';
+  switch (u) {
+    case 'kw': return 1000;
+    case 'mw': return 1_000_000;
+    case 'm³/h': return GAS_W_PER_M3H;
+    case 'l/h': return GAS_W_PER_M3H / 1000;
+    case 'l/min': return (GAS_W_PER_M3H / 1000) * 60;
+    case 'ft³/h': return GAS_W_PER_M3H * 0.0283168;
+    default: return 1;
+  }
+}
+
+/** 9769 W thermisch → "1.00 m³/h". */
+export function formatGasRate(watts: number): string {
+  const m3h = Math.abs(watts) / GAS_W_PER_M3H;
+  return `${round(m3h, m3h >= 10 ? 1 : 2)} m³/h`;
 }
 
 export function getEntityStatus(entity: HassEntity | undefined): EntityStatus {
@@ -66,6 +91,7 @@ export function readNumber(hass: Hass | undefined, entityId: string | undefined)
 
 /** 4250 → "4250 W" (of "4.25 kW" bij `kw`, en bij `auto` vanaf 1000 W). Het teken wordt niet getoond. */
 export function formatPower(watts: number, format: PowerFormat = 'w'): string {
+  if (format === 'gas') return formatGasRate(watts);
   const abs = Math.abs(watts);
   if (format === 'kw' || (format === 'auto' && abs >= 1000)) return `${round(abs / 1000, 2)} kW`;
   return `${Math.round(abs)} W`;

@@ -21,6 +21,15 @@ export interface PricingConfig {
   /** HA entities whose current state is a price per kWh. */
   import_price_entity?: string;
   export_price_entity?: string;
+  /** Fixed gas price in currency/m³ (or per kWh for gas meters in kWh). */
+  gas_price?: number;
+  /** HA entity whose state is the current gas price. */
+  gas_price_entity?: string;
+  /**
+   * Optional entities with today's/tomorrow's hourly prices in their attributes
+   * (Nord Pool, ENTSO-e, Tibber, Zonneplan, ...). Defaults to import_price_entity.
+   */
+  price_forecast_entity?: string;
 }
 
 export interface ResolvedPricingConfig {
@@ -30,9 +39,13 @@ export interface ResolvedPricingConfig {
   exportPrice?: number;
   importPriceEntity?: string;
   exportPriceEntity?: string;
+  gasPrice?: number;
+  gasPriceEntity?: string;
+  forecastEntity?: string;
 }
 
 export interface ColorConfig {
+  gas?: string;
   solar?: string;
   grid?: string;
   battery?: string;
@@ -45,6 +58,7 @@ export interface ColorConfig {
 }
 
 export interface ResolvedColorConfig {
+  gas?: string;
   solar?: string;
   grid?: string;
   battery?: string;
@@ -98,6 +112,10 @@ export interface CardConfig {
   pricing?: PricingConfig;
   /** Optional color overrides for node/flow categories. Any valid CSS color can be used. */
   colors?: ColorConfig;
+  /** Optional CO₂ intensity (gCO₂eq/kWh) or fossil-fuel percentage sensor, shown on the Grid node. */
+  co2_entity?: string;
+  /** Warn on the Home node when the computed/measured Home power exceeds this many watts. */
+  home_warning_power?: number;
 }
 
 /** Layout blijft los van Node en Connection: "waar staat het?" Posities zijn percentages (0-100). */
@@ -122,6 +140,8 @@ export interface ResolvedConfig {
   layout: LayoutConfig;
   pricing: ResolvedPricingConfig;
   colors: ResolvedColorConfig;
+  co2Entity?: string;
+  homeWarningPower?: number;
 }
 
 export class ConfigError extends Error {
@@ -135,7 +155,7 @@ export class ConfigError extends Error {
 const DEMO_NODES: NodeConfig[] = [
   { name: 'Net', type: 'grid' },
   { name: 'Zonnepanelen', type: 'solar' },
-  { name: 'Batterij', type: 'battery' },
+  { name: 'Batterij', type: 'battery', capacity_kwh: 10 },
   { name: 'Laadpaal', type: 'ev_charger' },
   { name: 'Warmtepomp', type: 'heat_pump' },
   { name: 'Bureau', type: 'consumer' },
@@ -143,6 +163,7 @@ const DEMO_NODES: NodeConfig[] = [
   { name: '3D-printer', type: 'consumer', connected_to: 'Bureau' },
   { name: 'Backup', type: 'backup' },
   { name: 'Server', type: 'consumer', connected_to: 'Backup' },
+  { name: 'Gas', type: 'gas' },
 ];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -169,6 +190,17 @@ export function normalizeConfig(raw: unknown): ResolvedConfig {
   const nodeInput = demo && list.length === 0 ? DEMO_NODES : list;
 
   const nodes = parseNodes(nodeInput);
+  const homeLimit = raw.home_warning_power;
+  if (homeLimit !== undefined && homeLimit !== null && homeLimit !== '') {
+    const home = nodes.find((n) => n.role === 'home');
+    if (home) home.config.warning_power = positiveNumber(homeLimit, 0, 'home_warning_power');
+  }
+  for (const node of nodes) {
+    const limit = node.config.warning_power as unknown;
+    if (limit !== undefined && limit !== null && limit !== '' && node.role !== 'home') positiveNumber(limit, 0, `${node.name ?? node.id}.warning_power`);
+    const cap = node.config.capacity_kwh as unknown;
+    if (cap !== undefined && cap !== null && cap !== '') positiveNumber(cap, 0, `${node.name ?? node.id}.capacity_kwh`);
+  }
   const homePower = typeof raw.home_power_entity === 'string' ? raw.home_power_entity.trim() : '';
   if (homePower) {
     const home = nodes.find((n) => n.role === 'home');
@@ -178,7 +210,7 @@ export function normalizeConfig(raw: unknown): ResolvedConfig {
   const connections = parseConnections(raw.connections, nodes);
   const groups = parseGroups(raw.groups, nodes, connections);
   const layout = parseLayout(raw.layout);
-  const pricing = parsePricing(raw.pricing ?? (demo ? { mode: 'fixed', import_price: 0.31, export_price: 0.09 } : undefined));
+  const pricing = parsePricing(raw.pricing ?? (demo ? { mode: 'fixed', import_price: 0.31, export_price: 0.09, gas_price: 1.35 } : undefined));
   const colors = parseColors(raw.colors);
 
   const powerFormat = (raw.power_format ?? 'w') as PowerFormat;
@@ -200,6 +232,10 @@ export function normalizeConfig(raw: unknown): ResolvedConfig {
     layout,
     pricing,
     colors,
+    co2Entity: typeof raw.co2_entity === 'string' && raw.co2_entity.trim() ? raw.co2_entity.trim() : undefined,
+    homeWarningPower: raw.home_warning_power === undefined || raw.home_warning_power === null || raw.home_warning_power === ''
+      ? undefined
+      : positiveNumber(raw.home_warning_power, 0, 'home_warning_power'),
   };
 }
 
@@ -208,7 +244,7 @@ function parseColors(raw: unknown): ResolvedColorConfig {
   if (raw === undefined || raw === null) return {};
   if (!isRecord(raw)) throw new ConfigError('"colors" moet een object zijn.');
   const result: ResolvedColorConfig = {};
-  const keys = ['solar', 'grid', 'battery', 'home', 'consumer', 'ev', 'backup', 'generator', 'producer'] as const;
+  const keys = ['solar', 'grid', 'battery', 'home', 'consumer', 'ev', 'backup', 'generator', 'producer', 'gas'] as const;
   for (const key of keys) {
     const value = raw[key];
     if (value === undefined || value === null || value === '') continue;
@@ -237,6 +273,8 @@ function parsePricing(raw: unknown): ResolvedPricingConfig {
   const currency = typeof raw.currency === 'string' && raw.currency.trim() ? raw.currency.trim().toUpperCase() : 'EUR';
   const importPriceEntity = typeof raw.import_price_entity === 'string' && raw.import_price_entity.trim() ? raw.import_price_entity.trim() : undefined;
   const exportPriceEntity = typeof raw.export_price_entity === 'string' && raw.export_price_entity.trim() ? raw.export_price_entity.trim() : undefined;
+  const gasPriceEntity = typeof raw.gas_price_entity === 'string' && raw.gas_price_entity.trim() ? raw.gas_price_entity.trim() : undefined;
+  const forecastEntity = typeof raw.price_forecast_entity === 'string' && raw.price_forecast_entity.trim() ? raw.price_forecast_entity.trim() : undefined;
   return {
     mode: normalizedMode,
     currency,
@@ -244,6 +282,9 @@ function parsePricing(raw: unknown): ResolvedPricingConfig {
     exportPrice: optionalPrice(raw.export_price, 'pricing.export_price'),
     importPriceEntity,
     exportPriceEntity,
+    gasPrice: optionalPrice(raw.gas_price, 'pricing.gas_price'),
+    gasPriceEntity,
+    forecastEntity,
   };
 }
 

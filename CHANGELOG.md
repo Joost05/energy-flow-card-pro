@@ -1,5 +1,48 @@
 # Changelog
 
+## [1.1.0] - Unreleased
+
+### Added
+- **Gas** node type (`type: gas`): live flow in m³/h (from m³/h, L/h, L/min or kW sensors), today's usage from the meter reading when there is no flow sensor, 24-hour flow graph, usage and cost in the gas popup and in the Home statistics. Gas is never counted in the electrical Home balance.
+- Gas pricing: `pricing.gas_price` or `pricing.gas_price_entity`, in fixed and entity mode.
+- **Import from Energy dashboard** in the visual editor (`energy/get_prefs`): grid incl. T1/T2, solar, battery, gas, devices with `included_in_stat` hierarchy and tariffs. Never removes existing devices; only fills empty fields.
+- Grid `energy_import_entities` / `energy_export_entities` for extra tariff counters.
+- **Price chart** for today and tomorrow in the Grid popup (Nord Pool, ENTSO-e, EnergyZero, Frank Energie, Zonneplan attribute formats) with the cheapest 3-hour window. Optional `pricing.price_forecast_entity`.
+- Battery **time to full / empty** with `capacity_kwh` (and optional `min_soc` / `max_soc`).
+- **Power warnings**: `warning_power` per node and `home_warning_power` for Home.
+- Optional `co2_entity` shown in the Grid popup.
+- Gas color (`colors.gas`) and a flame icon.
+
+### Changed
+- Today/week/month statistics and costs now use Home Assistant **long-term statistics** (5-minute for today, hourly for week/month) with dynamic prices per hour. Monthly totals stay correct after the default 10-day history purge. Counters without statistics fall back to raw history as before.
+- The Grid popup "result today" uses the same statistics as the Home popup.
+- Gas meters are not reported as stale when no gas is used.
+- CI now runs typecheck, tests and build on every push and pull request; dev dependencies are pinned with a lockfile; workflows use Node 22.
+
+## [1.0.4] - 2026-10-25
+
+### Changed
+- Improved diagnostic warning propagation in hierarchical consumer branches; badges only on the nearest visible node.
+- Added the optional main history/replay bar (`show_history_bar`, enabled by default).
+
+## [1.0.3] - 2026-10-25
+
+### Fixed
+- Mobile price panel no longer overlaps the right-most source node when multiple sources are configured.
+
+### Added
+- Daily Home Assistant compatibility watch workflow.
+
+## [1.0.2] - 2026-09-20
+
+### Added
+- HACS validation workflow.
+
+## [1.0.1] - 2026-09-20
+
+### Fixed
+- Graph dragging no longer stops, and selections stay visible, when Home Assistant receives live sensor updates (also for the L1/L2/L3 graph).
+
 ## [1.0.0] - 2026-09-20
 
 ### Added

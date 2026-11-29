@@ -14,6 +14,7 @@ import { buildMobileFocusGraph, countFocusableDescendants, hasFocusableChildren 
 import { hassLanguage, t } from '../helpers/i18n';
 import { deriveL1History, deriveL1Power } from '../helpers/phaseHelper';
 import { currentGridRate, fetchTodayGridFinancials, formatCurrency, formatPrice, readPrices } from '../helpers/pricingHelper';
+import { cheapestWindow, forecastWindow, parsePriceForecast } from '../helpers/priceForecastHelper';
 import { demoEnergyStats, fetchEnergyStats, type EnergyStats, type EnergyStatsPeriod } from '../helpers/energyStatsHelper';
 import { applyGroupReadings, buildDisplayGraph } from '../helpers/groupHelper';
 import { formatPower, parsePower } from '../helpers/stateHelper';
@@ -21,8 +22,8 @@ import { HOME_RADIUS, NODE_RADIUS, computeLayout } from '../layout/AutoLayout';
 import type { Connection } from '../models/Connection';
 import { EnergyNode, advancedFieldsFor, fieldLabelKey } from '../models/Node';
 import { ConnectionElement, FlowContext, createConnectionElement } from '../renderer/ConnectionRenderer';
-import { NodeElement, NodeView, createNodeElement, describeNode } from '../renderer/NodeRenderer';
-import { HistoryState, Popup, PopupModel, PopupRow } from '../renderer/PopupRenderer';
+import { NodeElement, NodeView, createNodeElement, describeNode, formatDuration } from '../renderer/NodeRenderer';
+import { HistoryState, Popup, PopupModel, PopupRow, type PriceForecastModel } from '../renderer/PopupRenderer';
 import { html, svg } from '../renderer/dom';
 import type { Hass } from '../types/hass';
 import { EntityStatus } from '../types/EntityStatus';
@@ -118,6 +119,7 @@ export class EnergyFlowCard extends HTMLElement {
       this.scheduleHistoryPreload();
       void this.ensureTodayGridBalance();
       if (this.openNodeId === 'home') void this.ensureEnergyStats(this.energyStatsPeriod);
+      if (this.config?.nodes.some((n) => n.type === 'gas')) void this.ensureEnergyStats('today');
     }
   }
 
@@ -212,6 +214,7 @@ export class EnergyFlowCard extends HTMLElement {
         '--efc-backup': cfg.colors.backup,
         '--efc-generator': cfg.colors.generator,
         '--efc-producer': cfg.colors.producer,
+        '--efc-gas': cfg.colors.gas,
       };
       for (const [name, value] of Object.entries(colorVars)) if (value) card.style.setProperty(name, value);
     }
@@ -479,12 +482,33 @@ export class EnergyFlowCard extends HTMLElement {
       readings.set(home.id, measuredHome ? readNode(home, this._hass) : computeHomeReading(home, cfg.nodes, cfg.connections, sourceFlows));
     }
 
+    if (!cfg.demo) this.applyGasDisplay(cfg, readings);
     const diagnostics = computeDiagnostics(cfg.nodes, cfg.connections, readings, sourceFlows, cfg.demo ? undefined : this._hass);
     applyGroupReadings(cfg.groups, this.groupNodes, readings);
     const displayNodes = this.displayNodes.length ? this.displayNodes : cfg.nodes;
     const displayConnections = this.displayConnections.length ? this.displayConnections : cfg.connections;
     flows = computeFlows(displayNodes, displayConnections, readings, cfg.demo ? undefined : this._hass, { ignoreEntities: cfg.demo });
     return { readings, flows, diagnostics };
+  }
+
+  /** Gas zonder debietsensor: toon het verbruik van vandaag uit de statistieken op de node. */
+  private applyGasDisplay(cfg: ResolvedConfig, readings: Map<string, NodeReading>): void {
+    const today = this.energyStats.get('today')?.value;
+    const gasNodes = cfg.nodes.filter((n) => n.type === 'gas' && !n.config.power_entity);
+    for (const node of gasNodes) {
+      const own = gasNodes.length === 1 ? today?.gasUsage ?? null : null;
+      if (own === null || own === undefined) continue;
+      readings.set(node.id, {
+        status: own === 0 ? EntityStatus.Zero : EntityStatus.Valid,
+        watts: null,
+        charging: false,
+        display: this.formatVolume(own, today?.gasUnit ?? 'm³'),
+      });
+    }
+  }
+
+  private formatVolume(value: number, unit: string): string {
+    return `${new Intl.NumberFormat(this.language || undefined, { minimumFractionDigits: value < 10 ? 2 : 1, maximumFractionDigits: value < 10 ? 2 : 1 }).format(value)} ${unit}`;
   }
 
   private updatePriceBadge(): void {
@@ -615,6 +639,14 @@ export class EnergyFlowCard extends HTMLElement {
     const rows: PopupRow[] = [];
 
     if (reading.soc) rows.push({ label: t('soc', lang), value: view.socText ?? '?' });
+    if (reading.minutesToTarget !== undefined && reading.watts !== null && !this.replayActive) {
+      const at = new Date(Date.now() + reading.minutesToTarget * 60_000).toLocaleTimeString(lang || undefined, { hour: '2-digit', minute: '2-digit' });
+      rows.push({ label: t(reading.watts < 0 ? 'time_to_full' : 'time_to_empty', lang), value: `${formatDuration(reading.minutesToTarget, lang)} (${at})` });
+    }
+    if (node.type === 'gas' && !this.replayActive) rows.push(...this.gasRows());
+    if (node.type === 'grid' && cfg.co2Entity && !this.replayActive && !cfg.demo) {
+      rows.push({ label: t('co2_intensity', lang), value: this.formatEntity(cfg.co2Entity) });
+    }
 
     if (node.groupMembers?.length && !this.replayActive) {
       for (const memberId of node.groupMembers) {
@@ -670,29 +702,71 @@ export class EnergyFlowCard extends HTMLElement {
       const peak = history.points.reduce((best, point) => Math.abs(point.v) > Math.abs(best.v) ? point : best, history.points[0]!);
       const avg = history.points.reduce((sum, point) => sum + point.v, 0) / history.points.length;
       rows.unshift(
-        { label: t('peak_power', lang), value: `${peak.v < 0 ? '−' : ''}${formatPower(peak.v, cfg.powerFormat)}` },
+        { label: t(node.type === 'gas' ? 'peak_flow' : 'peak_power', lang), value: `${peak.v < 0 ? '−' : ''}${formatPower(peak.v, node.type === 'gas' ? 'gas' : cfg.powerFormat)}` },
         { label: t('peak_time', lang), value: new Date(peak.t).toLocaleTimeString(lang || undefined, { hour: '2-digit', minute: '2-digit' }) },
-        { label: t('average_power', lang), value: `${avg < 0 ? '−' : ''}${formatPower(avg, cfg.powerFormat)}` },
+        { label: t(node.type === 'gas' ? 'average_flow' : 'average_power', lang), value: `${avg < 0 ? '−' : ''}${formatPower(avg, node.type === 'gas' ? 'gas' : cfg.powerFormat)}` },
       );
     }
 
     const phases = node.type === 'grid' ? this.phasePopupModel(node, history) : undefined;
+    const nodeFormat = node.type === 'gas' ? 'gas' as const : cfg.powerFormat;
 
     return {
       nodeType: node.type,
       title: view.displayName,
-      subtitle: this.replayActive && this.replayTimestamp !== undefined ? `${t('replay_title', lang)} · ${new Date(this.replayTimestamp).toLocaleTimeString(lang || undefined, { hour: '2-digit', minute: '2-digit' })}` : view.subtitle,
+      subtitle: this.replayActive && this.replayTimestamp !== undefined ? `${t('replay_title', lang)} · ${new Date(this.replayTimestamp).toLocaleTimeString(lang || undefined, { hour: '2-digit', minute: '2-digit' })}` : view.subtitle ?? (node.type === 'gas' ? t('current_flow', lang) : undefined),
       valueText: view.valueText,
       status: view.status,
       rows,
       history,
       phases,
       energyStats: node.role === 'home' && !this.replayActive ? this.energyStatsPopupModel() : undefined,
+      priceForecast: node.type === 'grid' && !this.replayActive ? this.priceForecastModel() : undefined,
       diagnostics: this.diagnosticRows(node),
       note: node.groupMembers?.length ? `${t('group_total_of', lang)} ${node.groupMembers.length}` : node.role === 'home' ? t(computedHome ? 'home_computed' : 'home_measured', lang) : undefined,
-      powerFormat: cfg.powerFormat,
+      powerFormat: nodeFormat,
       language: lang,
     };
+  }
+
+  /** Gas-node: verbruik en kosten van vandaag, plus de gasprijs. */
+  private gasRows(): PopupRow[] {
+    const cfg = this.config!;
+    const lang = this.language;
+    const rows: PopupRow[] = [];
+    if (cfg.demo) void this.ensureEnergyStats('today');
+    const today = this.energyStats.get('today')?.value;
+    if (today?.gasUsage !== undefined && today.gasUsage !== null) rows.push({ label: t('gas_used_today', lang), value: this.formatVolume(today.gasUsage, today.gasUnit ?? 'm³') });
+    if (today?.gasCost !== undefined && today.gasCost !== null) rows.push({ label: t('gas_cost_today', lang), value: formatCurrency(today.gasCost, cfg.pricing.currency, lang, 2) });
+    const price = readPrices(cfg.pricing, cfg.demo ? undefined : this._hass).gasPrice;
+    if (price !== undefined && price !== null) rows.push({ label: t('current_gas_price', lang), value: `${formatCurrency(price, cfg.pricing.currency, lang, 2)}/${today?.gasUnit ?? 'm³'}` });
+    return rows;
+  }
+
+  /** Prijsverloop vandaag/morgen uit de attributen van de prijssensor (dynamisch tarief). */
+  private priceForecastModel(): PriceForecastModel | undefined {
+    const cfg = this.config!;
+    if (cfg.pricing.mode === 'none') return undefined;
+    const now = Math.floor(Date.now() / 60_000) * 60_000;
+    let points;
+    if (cfg.demo) {
+      const midnight = new Date(now);
+      midnight.setHours(0, 0, 0, 0);
+      points = Array.from({ length: 24 }, (_, h) => ({
+        t: midnight.getTime() + h * 3_600_000,
+        v: Math.round((0.24 + 0.09 * Math.sin(((h - 13) / 24) * 2 * Math.PI) - (h >= 11 && h <= 15 ? 0.1 : 0)) * 1000) / 1000,
+      }));
+    } else {
+      const id = cfg.pricing.forecastEntity ?? cfg.pricing.importPriceEntity;
+      if (!id) return undefined;
+      points = forecastWindow(parsePriceForecast(this._hass?.states[id], now), now);
+    }
+    if (points.length < 2) return undefined;
+    const cheapest = cheapestWindow(points, 3, now);
+    const hint = cheapest
+      ? `${t('cheapest_3h', this.language)} ${new Date(cheapest.start).toLocaleString(this.language || undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' })} · ${formatPrice(cheapest.average, cfg.pricing.currency, this.language)}`
+      : undefined;
+    return { points, now, currency: cfg.pricing.currency, hint };
   }
 
   private formatKWh(value: number | null): string {
@@ -726,6 +800,10 @@ export class EnergyFlowCard extends HTMLElement {
       }
       if (stats.selfConsumptionPct !== null) rows.push({ label: t('stat_self_consumption', this.language), value: this.formatPct(stats.selfConsumptionPct) });
       if (stats.selfSufficiencyPct !== null) rows.push({ label: t('stat_self_sufficiency', this.language), value: this.formatPct(stats.selfSufficiencyPct) });
+      if (stats.gasUsage !== undefined) {
+        rows.push({ label: t('stat_gas', this.language), value: stats.gasUsage === null ? '—' : this.formatVolume(stats.gasUsage, stats.gasUnit ?? 'm³') });
+        if (stats.gasCost !== undefined && stats.gasCost !== null) rows.push({ label: t('stat_gas_cost', this.language), value: formatCurrency(stats.gasCost, cfg.pricing.currency, this.language, 2) });
+      }
     }
     if (!cached && !cfg.demo) queueMicrotask(() => void this.ensureEnergyStats(period));
     return {
@@ -752,6 +830,10 @@ export class EnergyFlowCard extends HTMLElement {
       const value = cfg.demo ? demoEnergyStats(period) : this._hass ? await fetchEnergyStats(this._hass, cfg, period, cfg.pricing) : null;
       this.energyStats.set(period, { value, fetchedAt: Date.now() });
       this.refreshOpenPopup('home');
+      if (period === 'today' && cfg.nodes.some((n) => n.type === 'gas')) {
+        for (const gas of cfg.nodes.filter((n) => n.type === 'gas')) this.refreshOpenPopup(gas.id);
+        this.scheduleUpdate();
+      }
     })();
     this.energyStatsInFlight.set(period, task);
     try { await task; } finally {
@@ -880,12 +962,16 @@ export class EnergyFlowCard extends HTMLElement {
     if (!cfg.demo && !importEnergyEntity && !exportEnergyEntity) return;
 
     const task = (async () => {
-      const result = cfg.demo
-        ? { balance: -2.18 }
-        : this._hass
-          ? await fetchTodayGridFinancials(this._hass, importEnergyEntity, exportEnergyEntity, cfg.pricing)
-          : null;
-      this.todayGridBalance = { value: result?.balance ?? null, fetchedAt: Date.now() };
+      let balance: number | null = null;
+      if (cfg.demo) balance = -2.18;
+      else if (this._hass) {
+        // Zelfde bron als "vandaag" in de Woning-popup (statistieken, T1/T2), met de oude berekening als terugval.
+        await this.ensureEnergyStats('today');
+        const today = this.energyStats.get('today')?.value;
+        if (today?.netCost !== null && today?.netCost !== undefined) balance = -today.netCost;
+        else balance = (await fetchTodayGridFinancials(this._hass, importEnergyEntity, exportEnergyEntity, cfg.pricing))?.balance ?? null;
+      }
+      this.todayGridBalance = { value: balance, fetchedAt: Date.now() };
       this.refreshOpenPopup(grid.id);
     })();
     this.todayGridBalanceInFlight = task;

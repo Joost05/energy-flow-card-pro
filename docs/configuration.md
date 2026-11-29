@@ -50,7 +50,9 @@ Without an explicit `connections` section, Energy Flow Card Pro creates the norm
 | `connections` | list | automatic | Optional manual connection definitions. |
 | `layout` | object | `flow` | Layout configuration. |
 | `pricing` | object | none | Optional electricity pricing. |
-| `colors` | object | defaults | Optional category color overrides. The editor offers a curated preset palette. |
+| `colors` | object | defaults | Optional category color overrides. The editor offers a curated preset palette. Includes `gas` since 1.1.0. |
+| `co2_entity` | entity id | none | Optional grid CO₂ intensity or fossil-percentage sensor, shown in the Grid popup. |
+| `home_warning_power` | number (W) | none | Shows a warning badge on Home when Home uses more than this many watts. |
 
 ## Supported node types
 
@@ -67,6 +69,7 @@ Supported canonical node types:
 - `boiler`
 - `airco`
 - `backup`
+- `gas` (since 1.1.0)
 
 The editor may accept some familiar aliases internally, but public YAML examples should use the canonical names above.
 
@@ -92,6 +95,49 @@ nodes:
 | `invert` | Reverses the sign of the primary power sensor. |
 | `connected_to` | For consumers only: connect behind Home, Backup or another consumer. |
 | `entities` | Optional extra entities used for advanced measurements or detail popup values. |
+| `warning_power` | Optional limit in W. Above this value the node gets a warning badge and a diagnostic line (for example an EV charger or a heat pump). |
+
+### Battery: time to full / empty
+
+```yaml
+  - name: Battery
+    type: battery
+    power_entity: sensor.battery_power
+    soc_entity: sensor.battery_soc
+    capacity_kwh: 10      # usable capacity
+    min_soc: 10           # optional, default 0
+    max_soc: 100          # optional, default 100
+```
+
+With `capacity_kwh` and a `soc_entity`, the node subtitle and popup show the estimated time until the battery is full (charging) or empty (discharging) at the current power.
+
+### Gas
+
+```yaml
+  - name: Gas
+    type: gas
+    energy_total_entity: sensor.gas_meter        # cumulative m³ (or kWh), e.g. DSMR / HomeWizard
+    power_entity: sensor.gas_flow                # optional: flow in m³/h, L/h or L/min
+```
+
+- Gas is shown as its own node with a flow line into Home, but it is **not** counted in the electrical Home balance.
+- With a flow sensor the node shows the current flow in m³/h and a 24-hour flow graph. Without one, the node shows today's usage from the meter reading.
+- The gas popup and the Home statistics show usage and (with a gas price) cost for today, this week and this month.
+- Gas meters that only change when gas is used are not reported as stale.
+
+### Grid with multiple tariff counters (T1/T2)
+
+```yaml
+  - name: Grid
+    type: grid
+    power_entity: sensor.p1_power
+    energy_import_entity: sensor.import_t1
+    energy_import_entities: [sensor.import_t2]
+    energy_export_entity: sensor.export_t1
+    energy_export_entities: [sensor.export_t2]
+```
+
+Extra counters are added to the main counter for statistics and costs.
 
 ## Hierarchical consumers
 
@@ -190,6 +236,21 @@ Useful for static day/night or simple fixed-price setups.
 ### 3. Home Assistant price entities
 Useful for dynamic pricing setups where the import/export price is represented by sensor entities.
 
+### Gas price and price forecast
+
+```yaml
+pricing:
+  mode: entities
+  import_price_entity: sensor.nordpool_kwh_nl_eur
+  export_price_entity: sensor.nordpool_kwh_nl_eur
+  price_forecast_entity: sensor.nordpool_kwh_nl_eur   # optional, defaults to import_price_entity
+  gas_price: 1.35                                      # or gas_price_entity: sensor.gas_price
+```
+
+- `gas_price` / `gas_price_entity` work with both `fixed` and `entities` mode.
+- The Grid popup shows a bar chart of today's (and, once published, tomorrow's) prices with the current block, the cheapest and the most expensive block highlighted, plus the cheapest 3-hour window from now. Supported attribute formats include Nord Pool (`raw_today`/`raw_tomorrow` or `today`/`tomorrow`), ENTSO-e, EnergyZero and Frank Energie (`prices`, `prices_today`) and Zonneplan (`forecast`).
+- Prices in ct/kWh are converted automatically.
+
 Grid details can show:
 
 - current import price
@@ -211,6 +272,10 @@ Depending on the available data, this can include:
 - net cost
 - self-consumption
 - self-sufficiency
+
+- gas usage and gas cost (when a `gas` node is configured)
+
+Since 1.1.0 the statistics come from the Home Assistant **long-term statistics** (`recorder/statistics_during_period`): 5-minute statistics for today and hourly statistics for week and month. These are kept beyond the default 10-day history purge, so "This month" stays correct for the whole month, and dynamic prices are applied per hour. Counters without statistics (no `state_class`) fall back to the raw history, as before.
 
 The card does not invent missing historical values. If enough source data is not available, the derived value is omitted.
 

@@ -2,6 +2,8 @@ import type { HistoryPoint } from '../helpers/historyHelper';
 import type { EnergyStatsPeriod } from '../helpers/energyStatsHelper';
 import { t } from '../helpers/i18n';
 import { formatPower, PowerFormat } from '../helpers/stateHelper';
+import type { PricePoint } from '../helpers/priceForecastHelper';
+import { formatCurrency } from '../helpers/pricingHelper';
 import type { EntityStatus } from '../types/EntityStatus';
 import { html, svg } from './dom';
 
@@ -41,6 +43,63 @@ export interface PhaseGraphModel {
   onToggle(enabled: boolean): void;
 }
 
+export interface PriceForecastModel {
+  points: PricePoint[];
+  now: number;
+  currency: string;
+  /** Optionele tekst onder de grafiek, bijvoorbeeld het goedkoopste blok. */
+  hint?: string;
+}
+
+/** Staafgrafiek van de stroomprijs per blok (vandaag en, zodra bekend, morgen). Huidig blok gemarkeerd. */
+export function buildPriceGraph(model: PriceForecastModel, language?: string): SVGSVGElement {
+  const PH = 96;
+  const root = svg('svg', { class: 'graph price-graph', viewBox: `0 0 ${W} ${PH}`, role: 'img', 'aria-label': t('price_forecast', language) });
+  const pts = model.points;
+  if (pts.length === 0) return root;
+  const values = pts.map((p) => p.v);
+  const hi = Math.max(0, ...values);
+  const lo = Math.min(0, ...values);
+  const span = hi - lo || 1;
+  const top = 14;
+  const bottom = PH - 16;
+  const y = (v: number) => top + (1 - (v - lo) / span) * (bottom - top);
+  const step = pts.length > 1 ? pts[1]!.t - pts[0]!.t : 3_600_000;
+  const start = pts[0]!.t;
+  const end = pts[pts.length - 1]!.t + step;
+  const x = (ms: number) => PAD.l + ((ms - start) / (end - start)) * (W - PAD.l - PAD.r);
+  const barW = Math.max(1, x(start + step) - x(start) - 1);
+  const minV = Math.min(...values);
+  const maxV = Math.max(...values);
+  for (const p of pts) {
+    const current = model.now >= p.t && model.now < p.t + step;
+    const cls = current ? 'bar current' : p.v === minV ? 'bar cheapest' : p.v === maxV ? 'bar priciest' : p.v < 0 ? 'bar negative' : 'bar';
+    const y1 = y(Math.max(0, p.v));
+    const y2 = y(Math.min(0, p.v));
+    root.append(svg('rect', { class: cls, x: x(p.t).toFixed(1), y: y1.toFixed(1), width: barW.toFixed(1), height: Math.max(1, y2 - y1).toFixed(1), rx: 1 }));
+  }
+  root.append(svg('line', { class: 'zero', x1: PAD.l, x2: W - PAD.r, y1: y(0).toFixed(1), y2: y(0).toFixed(1) }));
+  const money = (v: number) => formatCurrency(v, model.currency, language, 2);
+  const label = (text: string, xPos: number, yPos: number, anchor: string) => {
+    const el = svg('text', { class: 'axis', x: xPos, y: yPos, 'text-anchor': anchor });
+    el.textContent = text;
+    root.append(el);
+  };
+  label(`max ${money(maxV)}`, W - PAD.r, 10, 'end');
+  label(`min ${money(minV)}`, PAD.l, 10, 'start');
+  const dayMs = 86_400_000;
+  for (let tick = start; tick <= end; tick += dayMs / 4) {
+    const d = new Date(tick);
+    label(d.toLocaleTimeString(language || undefined, { hour: '2-digit', minute: '2-digit' }), x(tick), PH - 3, tick === start ? 'start' : tick >= end ? 'end' : 'middle');
+  }
+  if (end - start > dayMs * 1.2) {
+    const midnight = new Date(start);
+    midnight.setHours(24, 0, 0, 0);
+    root.append(svg('line', { class: 'day-split', x1: x(midnight.getTime()), x2: x(midnight.getTime()), y1: top - 2, y2: bottom }));
+  }
+  return root;
+}
+
 /** Alles wat de detailweergave nodig heeft; wordt door de kaart uit live state samengesteld. */
 export interface PopupModel {
   nodeType: string;
@@ -53,6 +112,7 @@ export interface PopupModel {
   phases?: PhaseGraphModel;
   diagnostics?: DiagnosticPopupModel;
   energyStats?: EnergyStatsPopupModel;
+  priceForecast?: PriceForecastModel;
   note?: string;
   powerFormat: PowerFormat;
   language?: string;
@@ -493,6 +553,11 @@ export class Popup {
 
     this.body.replaceChildren(big, graphBox);
     if (model.rows.length > 0) this.body.append(rows);
+    if (model.priceForecast && model.priceForecast.points.length > 0) {
+      const box = html('section', { class: 'popup-section price-forecast' }, html('h3', {}, t('price_forecast', language)), buildPriceGraph(model.priceForecast, language));
+      if (model.priceForecast.hint) box.append(html('p', { class: 'price-hint' }, model.priceForecast.hint));
+      this.body.append(box);
+    }
     if (model.energyStats) {
       const stats = html('section', { class: 'energy-stats' }, html('h3', {}, t('energy_costs', language)));
       const tabs = html('div', { class: 'energy-stats-tabs', role: 'tablist' });

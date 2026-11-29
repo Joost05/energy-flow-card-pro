@@ -4,14 +4,21 @@ import type { Hass } from '../types/hass';
 export interface PriceReading {
   importPrice: number | null;
   exportPrice: number | null;
+  /** Gasprijs per m³ (of per kWh bij een gasmeter in kWh). Alleen ingevuld als er een gasprijs is ingesteld. */
+  gasPrice?: number | null;
 }
 
-function parsePriceState(state: string, unit?: unknown): number | null {
+/** Factor om een prijs in de eenheid van de sensor naar hele valuta-eenheden te brengen (ct → €). */
+export function priceUnitFactor(unit?: unknown): number {
+  const u = typeof unit === 'string' ? unit.trim().toLowerCase() : '';
+  if (/^(ct|cent|c)\s*\//.test(u) || u.includes('ct/') || u.includes('cent/')) return 1 / 100;
+  return 1;
+}
+
+export function parsePriceState(state: string, unit?: unknown): number | null {
   const value = Number(String(state).replace(',', '.'));
   if (!Number.isFinite(value)) return null;
-  const u = typeof unit === 'string' ? unit.trim().toLowerCase() : '';
-  if (u.includes('ct/kwh') || u.includes('cent/kwh') || u.includes('c/kwh')) return value / 100;
-  return value;
+  return value * priceUnitFactor(unit);
 }
 
 function entityPrice(hass: Hass | undefined, entityId?: string): number | null {
@@ -22,16 +29,21 @@ function entityPrice(hass: Hass | undefined, entityId?: string): number | null {
 }
 
 export function readPrices(config: ResolvedPricingConfig, hass?: Hass): PriceReading {
+  let reading: PriceReading;
   if (config.mode === 'fixed') {
-    return { importPrice: config.importPrice ?? null, exportPrice: config.exportPrice ?? null };
-  }
-  if (config.mode === 'entities') {
-    return {
+    reading = { importPrice: config.importPrice ?? null, exportPrice: config.exportPrice ?? null };
+  } else if (config.mode === 'entities') {
+    reading = {
       importPrice: entityPrice(hass, config.importPriceEntity),
       exportPrice: entityPrice(hass, config.exportPriceEntity),
     };
+  } else {
+    return { importPrice: null, exportPrice: null };
   }
-  return { importPrice: null, exportPrice: null };
+  // Gas kan los van de stroomtarieven een vaste prijs of een prijssensor hebben.
+  if (config.gasPriceEntity) reading.gasPrice = entityPrice(hass, config.gasPriceEntity);
+  else if (config.gasPrice !== undefined) reading.gasPrice = config.gasPrice;
+  return reading;
 }
 
 export function currentGridRate(watts: number | null, prices: PriceReading): { kind: 'cost' | 'revenue' | 'none'; value: number | null } {

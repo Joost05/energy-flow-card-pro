@@ -2,6 +2,7 @@ import type { Connection } from '../models/Connection';
 import type { EnergyNode } from '../models/Node';
 import { EntityStatus, hasValue } from '../types/EntityStatus';
 import type { Hass } from '../types/hass';
+import { isNonElectric } from '../types/NodeType';
 import { EntityReading, readNumber, readPower } from './stateHelper';
 
 /**
@@ -19,6 +20,10 @@ export interface NodeReading {
   soc?: EntityReading;
   /** Laadt de batterij of de EV-lader op dit moment? */
   charging: boolean;
+  /** Vervangt de vermogenstekst (bijvoorbeeld gas zonder debietsensor: "2,4 m³ vandaag"). */
+  display?: string;
+  /** Batterij: geschatte resterende tijd tot vol of leeg, in minuten. */
+  minutesToTarget?: number;
 }
 
 /** Energie die deze node richting Home stuurt (negatief = neemt energie van Home af). */
@@ -73,7 +78,31 @@ export function readNode(node: EnergyNode, hass: Hass | undefined): NodeReading 
     charging: isCharging(node, watts),
   };
   if (cfg.soc_entity) reading.soc = readNumber(hass, cfg.soc_entity);
+  if (node.type === 'battery') {
+    const minutes = batteryMinutesToTarget(watts, reading.soc?.value ?? null, cfg);
+    if (minutes !== null) reading.minutesToTarget = minutes;
+  }
   return reading;
+}
+
+/**
+ * Geschatte tijd tot de batterij vol (bij laden) of leeg (bij ontladen) is, in minuten, bij het
+ * huidige vermogen. Vereist `capacity_kwh` en een SOC-sensor. Geeft null bij stilstand of > 2 dagen.
+ */
+export function batteryMinutesToTarget(
+  watts: number | null,
+  soc: number | null,
+  cfg: { capacity_kwh?: number; min_soc?: number; max_soc?: number },
+): number | null {
+  const capacity = Number(cfg.capacity_kwh);
+  if (watts === null || soc === null || !Number.isFinite(capacity) || capacity <= 0 || Math.abs(watts) < 20) return null;
+  const minSoc = Number.isFinite(Number(cfg.min_soc)) ? Number(cfg.min_soc) : 0;
+  const maxSoc = Number.isFinite(Number(cfg.max_soc)) ? Number(cfg.max_soc) : 100;
+  // Tekenafspraak: negatief = laden, positief = ontladen.
+  const remainingPct = watts < 0 ? maxSoc - soc : soc - minSoc;
+  if (remainingPct <= 0) return 0;
+  const minutes = ((remainingPct / 100) * capacity * 1000) / Math.abs(watts) * 60;
+  return minutes > 48 * 60 ? null : Math.round(minutes);
 }
 
 function supply(node: EnergyNode, reading: NodeReading): number | null {
@@ -179,7 +208,7 @@ export function computeHomeReading(
   for (const conn of connections) {
     if (conn.to !== home.id && conn.from !== home.id) continue;
     const other = byId.get(conn.to === home.id ? conn.from : conn.to);
-    if (!other) continue;
+    if (!other || isNonElectric(other.type)) continue;
     const f = flows.get(conn.id);
     if (other.role === 'consumer') {
       hasConsumer = true;

@@ -15,4 +15,6 @@ export interface Hass {
   language?: string;
   locale?: { language?: string; [key: string]: unknown };
   callApi?<T = unknown>(method: string, path: string, parameters?: Record<string, unknown>): Promise<T>;
+  /** WebSocket-API (recorder-statistieken, energiedashboard-voorkeuren). */
+  callWS?<T = unknown>(message: Record<string, unknown>): Promise<T>;
 }

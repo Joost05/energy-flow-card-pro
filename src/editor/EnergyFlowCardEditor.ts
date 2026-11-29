@@ -3,6 +3,7 @@ import { hassLanguage, t } from '../helpers/i18n';
 import type { ConnectionConfig } from '../models/Connection';
 import { NodeConfig, advancedFieldsFor, fieldLabelKey, generateId } from '../models/Node';
 import { html } from '../renderer/dom';
+import { importEnergyPrefs, type EnergyPrefs } from '../helpers/energyPrefsHelper';
 import type { Hass } from '../types/hass';
 import { NODE_TYPES, NodeType, normalizeType, roleOf } from '../types/NodeType';
 
@@ -107,6 +108,8 @@ export class EnergyFlowCardEditor extends HTMLElement {
   /** Welke uitklapsecties ("Geavanceerd") openstaan; overleeft het opnieuw tekenen van de editor. */
   private openSections = new Set<string>();
   private preview?: HTMLElement & { hass?: Hass };
+  /** Uitkomst van de laatste import uit het energiedashboard (getoond onder de knop). */
+  private importMessage?: string;
 
   constructor() {
     super();
@@ -258,6 +261,48 @@ export class EnergyFlowCardEditor extends HTMLElement {
     return html('label', { class: 'field' }, label, control);
   }
 
+  /** Getalveld dat een positieve waarde schrijft of de sleutel verwijdert als het leeg is. */
+  private numberInput(current: unknown, onChange: (value: number | undefined) => void, step = '1', min = '0'): HTMLInputElement {
+    const input = html('input', { type: 'number', min, step, inputmode: 'decimal' }) as HTMLInputElement;
+    if (typeof current === 'number') input.value = String(current);
+    input.addEventListener('change', () => {
+      const parsed = Number(input.value.replace(',', '.'));
+      onChange(input.value.trim() && Number.isFinite(parsed) && parsed >= Number(min) ? parsed : undefined);
+    });
+    return input;
+  }
+
+  private setNumber(target: Record<string, unknown>, key: string, value: number | undefined): void {
+    if (value === undefined || value <= 0) delete target[key];
+    else target[key] = value;
+    this.commit();
+  }
+
+  /** Neemt net, zon, batterij, gas, apparaten en prijzen over uit het HA-energiedashboard. Verwijdert niets. */
+  private async importFromEnergyDashboard(): Promise<void> {
+    const lang = this.uiLang;
+    if (!this._hass?.callWS) {
+      this.importMessage = t('ed_import_unavailable', lang);
+      this.render();
+      return;
+    }
+    try {
+      const prefs = await this._hass.callWS<EnergyPrefs>({ type: 'energy/get_prefs' });
+      const result = importEnergyPrefs(prefs ?? {}, this.nodes, this._hass, lang);
+      this.config.nodes = result.nodes;
+      if (result.pricing && (!this.config.pricing || (this.config.pricing.mode ?? 'none') === 'none')) {
+        this.config.pricing = { ...result.pricing, ...(this.config.pricing?.currency ? { currency: this.config.pricing.currency } : {}) };
+      }
+      this.importMessage = result.added || result.updated
+        ? t('ed_import_done', lang).replace('{added}', String(result.added)).replace('{updated}', String(result.updated))
+        : t('ed_import_nothing', lang);
+      this.commit();
+    } catch {
+      this.importMessage = t('ed_import_failed', lang);
+    }
+    this.render();
+  }
+
   private setOrDelete(node: NodeConfig, key: keyof NodeConfig, value: string): void {
     if (value) (node as unknown as Record<string, unknown>)[key] = value;
     else delete node[key];
@@ -276,6 +321,7 @@ export class EnergyFlowCardEditor extends HTMLElement {
       this.commit();
     });
     wrap.append(this.field(t('ed_home_entity', lang), homePower));
+    wrap.append(this.field(t('ed_home_warning_power', lang), this.numberInput(this.config.home_warning_power, (v) => this.setNumber(this.config as unknown as Record<string, unknown>, 'home_warning_power', v), '50')));
 
     this.nodes.forEach((node) => {
       if (normalizeType(node.type) === 'home') return;
@@ -284,7 +330,10 @@ export class EnergyFlowCardEditor extends HTMLElement {
 
     const add = html('button', { class: 'btn primary', type: 'button' }, `+ ${t('ed_add_device', lang)}`);
     add.addEventListener('click', () => this.addDevice());
-    wrap.append(add);
+    const importButton = html('button', { class: 'btn', type: 'button' }, t('ed_import_energy', lang));
+    importButton.addEventListener('click', () => void this.importFromEnergyDashboard());
+    wrap.append(html('div', { class: 'row' }, add, importButton));
+    wrap.append(html('p', { class: 'hint' }, this.importMessage ?? t('ed_import_hint', lang)));
 
     wrap.append(this.renderGroups());
     return wrap;
@@ -331,6 +380,19 @@ export class EnergyFlowCardEditor extends HTMLElement {
       this.commit();
       this.render();
     }));
+
+    const record = node as unknown as Record<string, unknown>;
+    if (type === 'battery') {
+      advanced.append(html('div', { class: 'row' },
+        this.field(t('ed_capacity_kwh', lang), this.numberInput(node.capacity_kwh, (v) => this.setNumber(record, 'capacity_kwh', v), '0.1')),
+        this.field(t('ed_min_soc', lang), this.numberInput(node.min_soc, (v) => this.setNumber(record, 'min_soc', v))),
+        this.field(t('ed_max_soc', lang), this.numberInput(node.max_soc, (v) => this.setNumber(record, 'max_soc', v))),
+      ));
+    }
+    if (type !== 'gas') {
+      advanced.append(this.field(t('ed_warning_power', lang), this.numberInput(node.warning_power, (v) => this.setNumber(record, 'warning_power', v), '50')));
+    }
+    if (type === 'gas') advanced.append(html('p', { class: 'hint' }, t('ed_gas_hint', lang)));
 
     const invert = html('input', { type: 'checkbox' });
     invert.checked = node.invert === true;
@@ -723,6 +785,10 @@ export class EnergyFlowCardEditor extends HTMLElement {
       this.render();
     });
     wrap.append(this.field(t('pricing_mode', lang), mode));
+    const co2 = this.entityInput(this.config.co2_entity, false, (v) => {
+      if (v) this.config.co2_entity = v; else delete this.config.co2_entity; this.commit();
+    });
+    wrap.append(this.field(t('ed_co2_entity', lang), co2));
 
     if ((pricing.mode ?? 'none') === 'none') return wrap;
 
@@ -749,6 +815,7 @@ export class EnergyFlowCardEditor extends HTMLElement {
         return this.field(`${label} / kWh`, input);
       };
       wrap.append(html('div', { class: 'row' }, fixedField('import_price', t('pricing_import', lang)), fixedField('export_price', t('pricing_export', lang))));
+      this.appendExtraPricing(wrap, pricing);
       return wrap;
     }
 
@@ -759,7 +826,28 @@ export class EnergyFlowCardEditor extends HTMLElement {
       if (v) pricing.export_price_entity = v; else delete pricing.export_price_entity; this.commit();
     });
     wrap.append(this.field(t('pricing_import_entity', lang), importEntity), this.field(t('pricing_export_entity', lang), exportEntity));
+    const forecast = this.entityInput(pricing.price_forecast_entity, false, (v) => {
+      if (v) pricing.price_forecast_entity = v; else delete pricing.price_forecast_entity; this.commit();
+    });
+    wrap.append(this.field(t('pricing_forecast_entity', lang), forecast), html('p', { class: 'hint' }, t('pricing_forecast_hint', lang)));
+    this.appendExtraPricing(wrap, pricing);
     return wrap;
+  }
+
+  /** Gasprijs (vast of sensor); gedeeld door vaste en dynamische tarieven. */
+  private appendExtraPricing(wrap: HTMLElement, pricing: PricingConfig): void {
+    const lang = this.uiLang;
+    const hasGas = this.nodes.some((n) => normalizeType(n.type) === 'gas');
+    if (hasGas) {
+      const gasPrice = this.numberInput(pricing.gas_price, (v) => {
+        if (v === undefined) delete pricing.gas_price; else pricing.gas_price = v;
+        this.commit();
+      }, '0.0001');
+      const gasEntity = this.entityInput(pricing.gas_price_entity, false, (v) => {
+        if (v) pricing.gas_price_entity = v; else delete pricing.gas_price_entity; this.commit();
+      });
+      wrap.append(html('div', { class: 'row' }, this.field(`${t('pricing_gas', lang)} / m³`, gasPrice), this.field(t('pricing_gas_entity', lang), gasEntity)));
+    }
   }
 
   // ----- Stap 4: Voorbeeld --------------------------------------------------------------------
@@ -768,11 +856,11 @@ export class EnergyFlowCardEditor extends HTMLElement {
     const lang = this.uiLang;
     const defaults: Record<keyof ColorConfig, string> = {
       solar: '#f0a202', grid: '#5a78d1', battery: '#33b07a', home: '#727272', consumer: '#2fa4b8',
-      ev: '#9a6fd6', backup: '#c95a8a', generator: '#cf6a4e', producer: '#b5a220',
+      ev: '#9a6fd6', backup: '#c95a8a', generator: '#cf6a4e', producer: '#b5a220', gas: '#e5793b',
     };
     const labels: Array<[keyof ColorConfig, string]> = [
       ['solar', 'color_solar'], ['grid', 'color_grid'], ['battery', 'color_battery'], ['home', 'color_home'],
-      ['consumer', 'color_consumer'], ['ev', 'color_ev'], ['backup', 'color_backup'], ['generator', 'color_generator'], ['producer', 'color_producer'],
+      ['consumer', 'color_consumer'], ['ev', 'color_ev'], ['backup', 'color_backup'], ['generator', 'color_generator'], ['producer', 'color_producer'], ['gas', 'color_gas'],
     ];
     const isNl = lang === 'nl';
     // Beperkte, vaste palette: genoeg keuze zonder vrije kleurkiezer of onoverzichtelijke selectvelden.
