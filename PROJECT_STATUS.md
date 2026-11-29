@@ -38,7 +38,7 @@
 
 ### 2026-11-29: 1.1.0 – statistieken, gas, energiedashboard-import, prijsgrafiek
 
-- **Branch:** `feature/stats-gas-energy-dashboard` (vanaf `main` `b4c5458`). **Versie:** 1.1.0 (nog niet uitgebracht).
+- **Branch:** `feature/stats-gas-energy-dashboard` (vanaf `main` `b4c5458`), commit `f643033`, PR #14. **Versie:** 1.1.0 (nog niet uitgebracht).
 - **Doel:** basis op orde (versies, CI, vaste dependencies), correcte week/maand-cijfers, gas zichtbaar maken, energiedashboard overnemen, prijsgrafiek, CO₂, batterijtijd en vermogenswaarschuwingen. Op verzoek van de gebruiker géén `tap_action`/more-info (de kaart heeft een eigen popup).
 - **Nieuwe bestanden:** `src/helpers/statisticsHelper.ts`, `src/helpers/energyPrefsHelper.ts`, `src/helpers/priceForecastHelper.ts`, `tests/statistics.test.ts`, `tests/gas.test.ts`, `tests/energyPrefs.test.ts`, `package-lock.json`.
 - **Gewijzigde bestanden:** `src/card/EnergyFlowCard.ts`, `src/card/styles.ts`, `src/config/CardConfig.ts`, `src/demo/DemoEngine.ts`, `src/editor/EnergyFlowCardEditor.ts`, `src/helpers/{diagnosticsHelper,energyStatsHelper,flowHelper,historyHelper,i18n,pricingHelper,stateHelper}.ts`, `src/index.ts`, `src/models/Node.ts`, `src/renderer/{NodeRenderer,PopupRenderer}.ts`, `src/types/{NodeType,hass}.ts`, `.github/workflows/{validate.yaml,release.yml}`, `package.json`, `CHANGELOG.md`, `README.md`, `docs/configuration.md`, `dist/energy-flow-card-pro.js` (opnieuw gebouwd met `npm run build`).
