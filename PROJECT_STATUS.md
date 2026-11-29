@@ -37,6 +37,17 @@
 
 ## 4. Changelog (nieuwe vermeldingen bovenaan)
 
+### 2026-11-29: codereview – fouten hersteld
+
+- **Branch:** `fix/review-findings` (vanaf `main` `3245319`), alleen lokaal: niet gepusht, geen PR. **Versie:** 1.1.0 (niet verhoogd).
+- **Doel:** fouten uit een codereview herstellen: dubbele Wh/MWh-omrekening in statistieken, kleine tellerdaling als reset, editor (apparaat verwijderen/hernoemen, lege groep), taal van vaste teksten, wijzigen van de invoerconfiguratie, verouderde antwoorden na `setConfig`.
+- **Nieuwe bestanden:** `src/helpers/editorConfig.ts`, `tests/review.test.ts`.
+- **Gewijzigde bestanden:** `src/card/EnergyFlowCard.ts`, `src/config/CardConfig.ts`, `src/editor/EnergyFlowCardEditor.ts`, `src/helpers/{energyStatsHelper,pricingHelper,statisticsHelper}.ts`, `CHANGELOG.md`, `PROJECT_STATUS.md`.
+- **Behoudscontrole:** niets verwijderd; bestaande YAML werkt ongewijzigd. `dist/` niet opnieuw gebouwd.
+- **Tests/build (Docker `node:22`):** `npm run check` geslaagd, 195 tests / 0 mislukt. Vóór de fix faalden 4 van de nieuwe tests. De taal- en race-fix hebben geen eigen test. **Niet** getest in Home Assistant.
+- **Nog open (alleen gemeld):** "sensor niet bijgewerkt" gebruikt `last_updated` (mogelijk valse meldingen); oude `dist/energy-flow-card.js`; vaste assignee in `ha-compatibility-watch.yml`; niet-gepinde `hacs/action@main`.
+- **Vervolgstap:** reviewen, in Home Assistant testen, daarna eventueel pushen en een PR openen.
+
 ### 2026-11-29: release 1.1.0 voorbereid
 
 - **Branch:** `feature/stats-gas-energy-dashboard` → `main` via PR #14. **Versie:** 1.1.0.

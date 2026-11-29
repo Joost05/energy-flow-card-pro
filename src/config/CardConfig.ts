@@ -190,6 +190,8 @@ export function normalizeConfig(raw: unknown): ResolvedConfig {
   const nodeInput = demo && list.length === 0 ? DEMO_NODES : list;
 
   const nodes = parseNodes(nodeInput);
+  // Kopie: de Home-instellingen hieronder mogen niet in de configuratie van de aanroeper terechtkomen.
+  for (const node of nodes) if (node.role === 'home') node.config = { ...node.config };
   const homeLimit = raw.home_warning_power;
   if (homeLimit !== undefined && homeLimit !== null && homeLimit !== '') {
     const home = nodes.find((n) => n.role === 'home');

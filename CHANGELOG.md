@@ -1,5 +1,15 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+- Statistics: Wh and MWh counters were converted twice for the part since the last statistics interval, giving wrong (for MWh: absurdly high) today/week/month figures.
+- A counter that dips slightly (rounding) is no longer treated as a meter reset; only a drop of more than 10% is.
+- Visual editor: removing a device also removes it from groups; new or incomplete groups no longer break the card; renaming a device keeps `connected_to`, `connections` and group references working.
+- Fixed card texts (price panel, history bar, empty state) now follow the Home Assistant language.
+- The card no longer modifies the configuration object it receives (`home_power_entity`, `home_warning_power` with an explicit Home node).
+- Results of requests started before a configuration change are discarded.
+
 ## [1.1.0] - 2026-11-29
 
 ### Added
