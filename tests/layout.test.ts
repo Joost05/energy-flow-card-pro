@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import { normalizeConfig } from '../src/config/CardConfig';
 import { NODE_RADIUS, computeLayout } from '../src/layout/AutoLayout';
 import { computeGeometry, nearestRowGaps, particleDuration } from '../src/renderer/ConnectionRenderer';
-import { STRAIGHT_ROW_GAP } from '../src/layout/AutoLayout';
+import { NODE_RADIUS, STRAIGHT_ROW_GAP } from '../src/layout/AutoLayout';
 
 const many = (n: number) => ({
   layout: { mode: 'circle' as const },
@@ -412,4 +412,24 @@ describe('one shared bus per parent', () => {
   it('never widens the gap beyond the straight layout', () => {
     assert.equal(nearestRowGaps([[far, hub]]).get(hub), STRAIGHT_ROW_GAP);
   });
+});
+
+describe('wrapped consumer rows', () => {
+  const layoutFor = (count: number) => {
+    const cfg = normalizeConfig({ nodes: Array.from({ length: count }, (_, i) => ({ name: `V${i}`, type: 'consumer' })) }, 'en');
+    const layout = computeLayout(cfg.nodes, cfg.layout, cfg.connections);
+    return cfg.nodes.filter((n) => n.role === 'consumer').map((n) => layout.positions.get(n.id)!);
+  };
+
+  for (const count of [6, 11, 15, 23]) {
+    it(`keeps the line to a lower row clear of the devices above it (${count} devices)`, () => {
+      const points = layoutFor(count);
+      assert.ok(new Set(points.map((p) => p.y)).size <= 3, 'at most three rows');
+      for (const low of points) {
+        for (const high of points) {
+          if (high.y < low.y) assert.ok(Math.abs(high.x - low.x) >= NODE_RADIUS + 8, `line at x=${low.x} runs through x=${high.x}`);
+        }
+      }
+    });
+  }
 });
