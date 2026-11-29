@@ -118,8 +118,8 @@ export function isVolumeUnit(unit: unknown): boolean {
 }
 
 /**
- * Toename van een oplopende teller tussen twee standen. Zoals Home Assistant geldt alleen een daling van
- * meer dan 10% als meterreset; een kleine daling is afronding of ruis en telt als nul.
+ * Increase of a rising counter between two readings. As in Home Assistant, only a drop of
+ * more than 10% is a meter reset; a small dip is rounding or noise and counts as zero.
  */
 export function counterStep(previous: number, current: number): number {
   if (current >= previous) return current - previous;

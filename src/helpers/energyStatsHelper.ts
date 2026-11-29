@@ -169,7 +169,7 @@ export async function fetchEnergyStats(
 
   // 1. Recorder-statistieken: 5 minuten voor vandaag, per uur voor week en maand.
   const stats = await fetchStatistics(hass, [...counterIds, ...priceIds], start, end, period === 'today' ? '5minute' : 'hour');
-  // Vanuit de ruwe stand: finiteState rekent Wh/MWh al om en toStatUnit zou dat nog eens doen.
+  // Start from the raw state: finiteState already converts Wh/MWh and toStatUnit would do it again.
   const live = (id: string): number | null => {
     const state = hass.states[id];
     if (!state || finiteState(hass, id) === null) return null;

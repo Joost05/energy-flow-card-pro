@@ -1,14 +1,14 @@
 import type { CardConfig, DeviceGroupConfig } from '../config/CardConfig';
 import type { NodeConfig } from '../models/Node';
 
-/** Pure bewerkingen op de kaartconfiguratie voor de visuele editor. */
+/** Pure operations on the card configuration for the visual editor. */
 
 const sameName = (a: string | undefined, b: string | undefined): boolean =>
   !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /**
- * Verwijst `ref` via de naam `name` naar `node`? Een id gaat altijd voor (zoals bij het inlezen van de YAML),
- * en bij dubbele namen wint de eerste node met die naam.
+ * Does `ref` point to `node` through the name `name`? An id always wins (as when reading the YAML),
+ * and with duplicate names the first node with that name wins.
  */
 function refersByName(config: CardConfig, node: NodeConfig, ref: string | undefined, name: string): boolean {
   if (!ref || !sameName(ref, name)) return false;
@@ -17,7 +17,7 @@ function refersByName(config: CardConfig, node: NodeConfig, ref: string | undefi
   return nodes.find((n) => n === node || sameName(n.name, name)) === node;
 }
 
-/** Na hernoemen: verwijzingen op de oude naam (connected_to, connections, groups) gaan naar het vaste id. */
+/** After a rename: references to the old name (connected_to, connections, groups) move to the stable id. */
 export function replaceNameReferences(config: CardConfig, node: NodeConfig, oldName: string | undefined): void {
   const id = node.id;
   if (!id || !oldName?.trim() || oldName.trim() === node.name?.trim()) return;
@@ -32,7 +32,7 @@ export function replaceNameReferences(config: CardConfig, node: NodeConfig, oldN
   }
 }
 
-/** Haalt een apparaat uit alle groepen en geeft de groepen terug die daardoor veranderd zijn. */
+/** Removes a device from all groups and returns the groups that changed because of it. */
 export function removeFromGroups(config: CardConfig, node: NodeConfig): DeviceGroupConfig[] {
   const changed: DeviceGroupConfig[] = [];
   for (const group of config.groups ?? []) {
@@ -47,9 +47,9 @@ export function removeFromGroups(config: CardConfig, node: NodeConfig): DeviceGr
 }
 
 /**
- * De configuratie zoals die naar Home Assistant gaat. Groepen die in de editor bewerkt zijn en (nog) minder dan
- * twee apparaten hebben, blijven alleen in de editor staan: de kaart zou er anders op stuklopen.
- * Groepen uit de YAML die niet aangeraakt zijn, blijven ongewijzigd.
+ * The configuration as sent to Home Assistant. Groups edited in the editor that (still) have fewer than
+ * two devices stay in the editor only: the card would fail on them otherwise.
+ * Untouched groups from the YAML are left as they are.
  */
 export function emittableConfig(config: CardConfig, drafts: ReadonlySet<DeviceGroupConfig>): CardConfig {
   const groups = config.groups;

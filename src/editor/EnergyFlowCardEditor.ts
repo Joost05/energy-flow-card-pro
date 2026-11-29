@@ -111,7 +111,7 @@ export class EnergyFlowCardEditor extends HTMLElement {
   private preview?: HTMLElement & { hass?: Hass };
   /** Uitkomst van de laatste import uit het energiedashboard (getoond onder de knop). */
   private importMessage?: string;
-  /** Groepen die in de editor bewerkt zijn; onvolledige worden nog niet naar Home Assistant gestuurd. */
+  /** Groups edited in the editor; incomplete ones are not sent to Home Assistant yet. */
   private draftGroups = new Set<DeviceGroupConfig>();
 
   constructor() {
@@ -615,7 +615,7 @@ export class EnergyFlowCardEditor extends HTMLElement {
   private removeDevice(node: NodeConfig): void {
     const index = this.nodes.indexOf(node);
     if (index < 0) return;
-    // Eerst uit de groepen, anders verwijst een groep naar een apparaat dat niet meer bestaat.
+    // Remove from groups first, otherwise a group refers to a device that no longer exists.
     for (const group of removeFromGroups(this.config, node)) this.draftGroups.add(group);
     const childIds: string[] = [];
     // Apparaten die achter deze node hingen, hangen daarna weer aan Home.

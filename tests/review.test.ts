@@ -11,7 +11,7 @@ for (const [unit, factor] of [['Wh', 1000], ['kWh', 1], ['MWh', 0.001]] as const
     const start = new Date(2026, 8, 19).getTime();
     const now = start + 12 * 3_600_000;
     const cfg = normalizeConfig({ nodes: [{ name: 'Net', type: 'grid', energy_import_entity: 'sensor.imp' }] });
-    // 1000 kWh volgens de statistieken, de live sensor staat 2 kWh verder.
+    // 1000 kWh according to the statistics, the live sensor is 2 kWh further.
     const hass: Hass = {
       states: { 'sensor.imp': { state: String(1002 * factor), attributes: { unit_of_measurement: unit } } },
       callWS: async <T>() => ({ 'sensor.imp': [{ start, end: start + 3_600_000, change: 5, state: 1000 }] }) as T,

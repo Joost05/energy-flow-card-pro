@@ -115,7 +115,7 @@ export class EnergyFlowCard extends HTMLElement {
   set hass(hass: Hass) {
     const previousLanguage = this.language;
     this._hass = hass;
-    // setConfig komt vóór hass; vaste teksten moeten daarom bij een taalwissel opnieuw opgebouwd worden.
+    // setConfig runs before hass, so fixed texts have to be rebuilt when the language changes.
     if (this.config && this.language !== previousLanguage) {
       this.closePopup();
       this.buildStructure();
@@ -835,7 +835,7 @@ export class EnergyFlowCard extends HTMLElement {
 
     const task = (async () => {
       const value = cfg.demo ? demoEnergyStats(period) : this._hass ? await fetchEnergyStats(this._hass, cfg, period, cfg.pricing) : null;
-      if (this.config !== cfg) return; // ondertussen opnieuw geconfigureerd
+      if (this.config !== cfg) return; // reconfigured in the meantime
       this.energyStats.set(period, { value, fetchedAt: Date.now() });
       this.refreshOpenPopup('home');
       if (period === 'today' && cfg.nodes.some((n) => n.type === 'gas')) {
