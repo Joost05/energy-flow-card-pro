@@ -17,9 +17,9 @@
 | --- | --- |
 | Repository | `Joost05/energy-flow-card-pro` (publiek), default branch `main` |
 | Soort | Custom Home Assistant Lovelace-kaart (TypeScript), via HACS |
-| Versie in `package.json` | `1.0.0` op `main`; `1.1.0` op `feature/stats-gas-energy-dashboard` |
+| Versie in `package.json` | `1.1.0` op `main` (sinds merge PR #14, `11d19d0`) |
 | Laatste GitHub-release | `v1.0.4` (2026-10-25, met asset), gecontroleerd 2026-11-29 |
-| Laatste `CHANGELOG.md`-vermelding | `main`: `[1.0.0]`; feature-branch: `[1.1.0] - Unreleased` (1.0.1–1.0.4 aangevuld) |
+| Laatste `CHANGELOG.md`-vermelding | `[1.1.0] - 2026-11-29` (1.0.1–1.0.4 aangevuld) |
 | Workflows | `validate.yaml` (HACS + sinds feature-branch ook typecheck/tests/build), `release.yml`, `ha-compatibility-watch.yml` |
 | Branches naast `main` | `fix-mobile-price-overlap`, `improve-diagnostics-history-option`, `feature/stats-gas-energy-dashboard` |
 | Laatste commit `main` | 2026-10-25: merge van PR #9 (`improve-diagnostics-history-option`) |
@@ -32,6 +32,7 @@
 | EFC-02 | Is de versie na PR #9 al uitgebracht (tag/release)? | Afgerond: release `v1.0.4` wijst naar `dd829ac` (merge PR #9), asset aanwezig |
 | EFC-03 | `package.json`, banner en changelog stonden op 1.0.0 terwijl v1.0.1–v1.0.4 zijn uitgebracht | Opgelost op feature-branch (1.1.0 + changelog aangevuld) |
 | EFC-04 | 1.1.0 testen in een echte Home Assistant (telefoon-app) | Open: op verzoek van de gebruiker uitgebracht vóór een test in HA; bij problemen een 1.1.1 |
+| EFC-06 | Release `v1.1.0` publiceren op `main` `11d19d0` met de release notes uit de chat van 2026-11-29 (tag pushen en release aanmaken waren in de Claude-sessie niet toegestaan) | Open: door de gebruiker te doen |
 | EFC-05 | Energie-dashboard-import: controleren met de echte `energy/get_prefs` van de gebruiker (vooral nieuwere `power`/`stat_rate`-velden) | Open |
 
 ## 4. Changelog (nieuwe vermeldingen bovenaan)
@@ -41,8 +42,9 @@
 - **Branch:** `feature/stats-gas-energy-dashboard` → `main` via PR #14. **Versie:** 1.1.0.
 - **Gewijzigde bestanden:** `CHANGELOG.md` (`[1.1.0] - Unreleased` → `[1.1.0] - 2026-11-29`), `PROJECT_STATUS.md`.
 - **Doel:** op verzoek van de gebruiker mergen, `v1.1.0` taggen en de GitHub-release publiceren met handgeschreven release notes voor HACS. Nog niet getest in een echte Home Assistant (zie EFC-04/EFC-05).
-- **Tests/build:** geen codewijziging; CI op de laatste commit vóór deze stap geslaagd (runs 46282074501, 46282079473). Merge-commit, tag en release-run worden hieronder aangevuld zodra ze bestaan.
-- **Vervolgstap:** controleren dat de release-workflow slaagt en het asset `energy-flow-card-pro.js` aan de release hangt; daarna testen in HA.
+- **Tests/build:** geen codewijziging; CI op `dce7bc8` geslaagd (runs 46282401110, 46282407733).
+- **Resultaat:** PR #14 gemerged in `main` als `11d19d0`. Tag `v1.1.0` en de GitHub-release zijn **niet** aangemaakt: `git push` van de tag werd afgebroken en de release-API gaf "Creating, editing, or deleting releases is not permitted for this session type" (HTTP 403). Er is dus nog geen 1.1.0 via HACS beschikbaar.
+- **Vervolgstap:** gebruiker maakt op GitHub release `v1.1.0` aan op `main` (`11d19d0`), titel "Energy Flow Card Pro v1.1.0", met de release notes uit de chat (EFC-06). Daarna controleren dat de release-workflow slaagt en het asset `energy-flow-card-pro.js` aan de release hangt.
 
 ### 2026-11-29: 1.1.0 – statistieken, gas, energiedashboard-import, prijsgrafiek
 
