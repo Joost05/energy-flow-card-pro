@@ -79,7 +79,7 @@ function roundedRoute(points: Point[], corner: number): { d: string; length: num
  * Verbindingen die op dezelfde plek uitkomen (bijvoorbeeld de lijn van elke bron naar Home) lopen zo over
  * één gedeelde lijn. Staan de nodes naast elkaar, dan blijft het een gewone rechte lijn.
  */
-function orthogonalGeometry(a: Endpoint, b: Endpoint, rowGap: number): Geometry | null {
+function orthogonalGeometry(a: Endpoint, b: Endpoint, rowGap: number, own?: 'a' | 'b'): Geometry | null {
   if (Math.abs(a.center.y - b.center.y) < 40) return null;
   const aIsUpper = a.center.y < b.center.y;
   const upper = aIsUpper ? a : b;
@@ -97,13 +97,31 @@ function orthogonalGeometry(a: Endpoint, b: Endpoint, rowGap: number): Geometry 
   const fromTo = aIsUpper ? points : [...points].reverse();
   const toFrom = [...fromTo].reverse();
   const forward = roundedRoute(fromTo, 14);
-  return {
-    forward: forward.d,
-    backward: roundedRoute(toFrom, 14).d,
-    length: forward.length,
-    mid: forward.mid,
-    angle: forward.angle,
-  };
+  let { mid, angle } = forward;
+  if (own && points.length > 2) {
+    // Many routes share the bus; keep the arrow on this connection's own vertical piece, close to its device.
+    const upperIsOwn = (own === 'a') === aIsUpper;
+    const [node, corner] = upperIsOwn ? [points[0]!, points[1]!] : [points[3]!, points[2]!];
+    const offset = Math.min(12, Math.abs(corner.y - node.y) / 2);
+    mid = { x: node.x, y: node.y + Math.sign(corner.y - node.y) * offset };
+    angle = aIsUpper ? 90 : -90;
+  }
+  return { forward: forward.d, backward: roundedRoute(toFrom, 14).d, length: forward.length, mid, angle };
+}
+
+/**
+ * Vertical distance from each parent (the upper endpoint) to its nearest row below. Using it for all routes of that
+ * parent puts them on one shared bus; otherwise nearer and farther rows run a few pixels apart.
+ */
+export function nearestRowGaps(links: [Point, Point][]): Map<Point, number> {
+  const gaps = new Map<Point, number>();
+  for (const [a, b] of links) {
+    const dy = Math.abs(a.y - b.y);
+    if (dy < 40) continue; // side by side: drawn as a straight line
+    const upper = a.y < b.y ? a : b;
+    gaps.set(upper, Math.min(gaps.get(upper) ?? STRAIGHT_ROW_GAP, dy));
+  }
+  return gaps;
 }
 
 /**
@@ -116,9 +134,11 @@ export function computeGeometry(
   curved: boolean,
   orthogonal = false,
   rowGap: number = STRAIGHT_ROW_GAP,
+  /** The endpoint that is not the shared hub; places the arrow next to it. */
+  own?: 'a' | 'b',
 ): Geometry {
   if (orthogonal) {
-    const route = orthogonalGeometry(a, b, rowGap);
+    const route = orthogonalGeometry(a, b, rowGap, own);
     if (route) return route;
   }
   const dx = b.center.x - a.center.x;
@@ -168,8 +188,10 @@ export function createConnectionElement(
   curved: boolean,
   color: string | undefined,
   orthogonal = false,
+  own?: 'a' | 'b',
+  rowGap: number = STRAIGHT_ROW_GAP,
 ): ConnectionElement | null {
-  const geo = computeGeometry(from, to, curved, orthogonal);
+  const geo = computeGeometry(from, to, curved, orthogonal, rowGap, own);
   if (geo.length < 4) return null;
 
   const g = svg('g', { class: 'connection', 'data-connection': conn.id });
@@ -234,4 +256,17 @@ export function createConnectionElement(
   };
 
   return { el: g, update };
+}
+
+const STACK_ORDER: Record<string, number> = { unknown: 0, idle: 1, flowing: 2 };
+
+/** Draws active connections on top, so idle or unknown ones do not cover them where routes overlap. */
+export function stackConnections(elements: SVGGElement[]): void {
+  const parent = elements[0]?.parentNode;
+  if (!parent) return;
+  const rank = (el: Element) => STACK_ORDER[el.getAttribute('data-flow') ?? ''] ?? 0;
+  const current = Array.from(parent.children);
+  // Only touch the DOM when the order is wrong: moving an element restarts its rendering.
+  if (current.every((el, i) => i === 0 || rank(current[i - 1]!) <= rank(el))) return;
+  for (const el of [...current].sort((x, y) => rank(x) - rank(y))) parent.appendChild(el);
 }

@@ -1,3 +1,4 @@
+import type { Point } from '../layout/AutoLayout';
 import { ConfigError, ResolvedConfig, normalizeConfig } from '../config/CardConfig';
 import { demoReadings } from '../demo/DemoEngine';
 import { computeDiagnostics, highestSeverity, visibleDiagnosticSeverity, type DiagnosticItem, type DiagnosticReport } from '../helpers/diagnosticsHelper';
@@ -21,7 +22,7 @@ import { formatPower, parsePower } from '../helpers/stateHelper';
 import { HOME_RADIUS, NODE_RADIUS, computeLayout } from '../layout/AutoLayout';
 import type { Connection } from '../models/Connection';
 import { EnergyNode, advancedFieldsFor, fieldLabelKey } from '../models/Node';
-import { ConnectionElement, FlowContext, createConnectionElement } from '../renderer/ConnectionRenderer';
+import { ConnectionElement, FlowContext, createConnectionElement, nearestRowGaps, stackConnections } from '../renderer/ConnectionRenderer';
 import { NodeElement, NodeView, createNodeElement, describeNode, formatDuration } from '../renderer/NodeRenderer';
 import { HistoryState, Popup, PopupModel, PopupRow, type PriceForecastModel } from '../renderer/PopupRenderer';
 import { html, svg } from '../renderer/dom';
@@ -293,6 +294,19 @@ export class EnergyFlowCard extends HTMLElement {
     const nodeLayer = svg('g', { class: 'nodes' });
     root.append(connLayer, nodeLayer);
 
+    // The endpoint with the most connections is the hub; arrows go next to the other one.
+    const degree = new Map<string, number>();
+    for (const conn of connections) {
+      for (const id of [conn.from, conn.to]) degree.set(id, (degree.get(id) ?? 0) + 1);
+    }
+    const links: [Point, Point][] = [];
+    for (const conn of connections) {
+      const a = layout.positions.get(conn.from);
+      const b = layout.positions.get(conn.to);
+      if (a && b) links.push([a, b]);
+    }
+    const rowGaps = nearestRowGaps(links);
+
     for (const conn of connections) {
       const from = byId.get(conn.from);
       const to = byId.get(conn.to);
@@ -308,6 +322,8 @@ export class EnergyFlowCard extends HTMLElement {
         curved,
         conn.color,
         straight,
+        degree.get(from.id)! <= degree.get(to.id)! ? 'a' : 'b',
+        rowGaps.get(a.y < b.y ? a : b),
       );
       if (!el) continue;
       if (!conn.color) {
@@ -569,6 +585,7 @@ export class EnergyFlowCard extends HTMLElement {
     }
     const flowCtx = this.flowContext();
     for (const { conn, el } of this.connEls) el.update(this.computed.flows.get(conn.id) ?? null, flowCtx);
+    stackConnections(this.connEls.map(({ el }) => el.el));
 
     if (this.openNodeId && this.popup.isOpen) {
       const model = this.popupModel(this.openNodeId);

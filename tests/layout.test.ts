@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { normalizeConfig } from '../src/config/CardConfig';
 import { NODE_RADIUS, computeLayout } from '../src/layout/AutoLayout';
-import { computeGeometry, particleDuration } from '../src/renderer/ConnectionRenderer';
+import { computeGeometry, nearestRowGaps, particleDuration } from '../src/renderer/ConnectionRenderer';
 import { STRAIGHT_ROW_GAP } from '../src/layout/AutoLayout';
 
 const many = (n: number) => ({
@@ -369,4 +369,47 @@ describe('hiërarchische verbruikers layout v0.14', () => {
       assert.ok(Math.abs((p('computer').x + p('tv').x + p('printer').x) / 3 - p('bureau').x) < 80);
     });
   }
+});
+
+describe('arrow position on shared lines', () => {
+  const hub = { center: { x: 0, y: 0 }, radius: 44 };
+  const device = { center: { x: 118, y: STRAIGHT_ROW_GAP }, radius: 34 };
+
+  it('sits on the vertical piece next to the device, not on the shared bus', () => {
+    const down = computeGeometry(hub, device, false, true, STRAIGHT_ROW_GAP, 'b');
+    assert.equal(down.mid.x, 118);
+    assert.equal(down.angle, 90);
+    assert.ok(down.mid.y < STRAIGHT_ROW_GAP - 34 && down.mid.y > STRAIGHT_ROW_GAP - 34 - 20);
+    // Source above the hub: the device is the upper end of the route.
+    const source = computeGeometry(device, hub, false, true, STRAIGHT_ROW_GAP, 'a');
+    assert.equal(source.mid.x, 118);
+    assert.equal(source.angle, -90);
+    assert.ok(source.mid.y < STRAIGHT_ROW_GAP - 34 && source.mid.y > STRAIGHT_ROW_GAP - 34 - 20);
+  });
+
+  it('leaves the route itself unchanged', () => {
+    const plain = computeGeometry(hub, device, false, true);
+    const marked = computeGeometry(hub, device, false, true, STRAIGHT_ROW_GAP, 'b');
+    assert.equal(marked.forward, plain.forward);
+    assert.equal(marked.length, plain.length);
+  });
+});
+
+describe('one shared bus per parent', () => {
+  const hub = { x: 0, y: 0 };
+  const near = { x: 118, y: 144 };
+  const far = { x: 236, y: 400 };
+
+  it('routes to near and far rows share the same horizontal piece', () => {
+    const gaps = nearestRowGaps([[hub, near], [hub, far], [hub, { x: 300, y: 10 }]]);
+    const gap = gaps.get(hub)!;
+    assert.equal(gap, 144);
+    const busY = (to: { x: number; y: number }) =>
+      computeGeometry({ center: hub, radius: 44 }, { center: to, radius: 34 }, false, true, gap).forward.split('Q')[1]!.split(' ')[1];
+    assert.equal(busY(near), busY(far));
+  });
+
+  it('never widens the gap beyond the straight layout', () => {
+    assert.equal(nearestRowGaps([[far, hub]]).get(hub), STRAIGHT_ROW_GAP);
+  });
 });
