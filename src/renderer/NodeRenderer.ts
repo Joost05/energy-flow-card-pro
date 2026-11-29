@@ -1,3 +1,4 @@
+import { fitText } from '../helpers/textFit';
 import type { NodeReading } from '../helpers/flowHelper';
 import { t } from '../helpers/i18n';
 import { formatGasRate, formatPercent, formatPower, PowerFormat } from '../helpers/stateHelper';
@@ -247,7 +248,7 @@ export function createNodeElement(
     setText(value, view.valueText);
     value.classList.toggle('long', view.valueText.length > 8);
     setText(label, truncate(view.displayName, labelSide ? 11 : 18));
-    setText(nameIn, truncate(view.displayName, 11));
+    setText(nameIn, fitText(view.displayName, 2 * radius - 10, 12)); // 12px: .name-in
     setText(socText, view.socText ?? '');
     setText(sub, view.subtitle ?? '');
     setText(subNoIcon, view.subtitle ?? '');
