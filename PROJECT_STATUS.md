@@ -1,6 +1,6 @@
 # Energy Flow Card Pro: projectstatus en changelog
 
-> Laatst bijgewerkt: 2026-11-29 (branch `feature/stats-gas-energy-dashboard`, versie 1.1.0 in voorbereiding). Dit document is de overdrachtsbron voor volgende chats en agents. Het beschrijft wat aantoonbaar in GitHub staat. Het is **geen bewijs** dat een versie gebouwd, getest of via HACS uitgebracht is. `CHANGELOG.md` blijft de publieke release-changelog. Dit bestand houdt de werkstatus bij.
+> Laatst bijgewerkt: 2026-11-29 (release 1.1.0 via PR #14). Dit document is de overdrachtsbron voor volgende chats en agents. Het beschrijft wat aantoonbaar in GitHub staat. Het is **geen bewijs** dat een versie gebouwd, getest of via HACS uitgebracht is. `CHANGELOG.md` blijft de publieke release-changelog. Dit bestand houdt de werkstatus bij.
 
 ## 1. Werkafspraken
 
@@ -31,10 +31,18 @@
 | EFC-01 | Branch `fix-mobile-price-overlap`: is die al in `main` opgenomen? | Afgerond: via PR #8 (merge `d5935a2`) in `main` |
 | EFC-02 | Is de versie na PR #9 al uitgebracht (tag/release)? | Afgerond: release `v1.0.4` wijst naar `dd829ac` (merge PR #9), asset aanwezig |
 | EFC-03 | `package.json`, banner en changelog stonden op 1.0.0 terwijl v1.0.1–v1.0.4 zijn uitgebracht | Opgelost op feature-branch (1.1.0 + changelog aangevuld) |
-| EFC-04 | Feature-branch 1.1.0 testen in een echte Home Assistant (telefoon-app), daarna mergen en `v1.1.0` taggen | Open |
+| EFC-04 | 1.1.0 testen in een echte Home Assistant (telefoon-app) | Open: op verzoek van de gebruiker uitgebracht vóór een test in HA; bij problemen een 1.1.1 |
 | EFC-05 | Energie-dashboard-import: controleren met de echte `energy/get_prefs` van de gebruiker (vooral nieuwere `power`/`stat_rate`-velden) | Open |
 
 ## 4. Changelog (nieuwe vermeldingen bovenaan)
+
+### 2026-11-29: release 1.1.0 voorbereid
+
+- **Branch:** `feature/stats-gas-energy-dashboard` → `main` via PR #14. **Versie:** 1.1.0.
+- **Gewijzigde bestanden:** `CHANGELOG.md` (`[1.1.0] - Unreleased` → `[1.1.0] - 2026-11-29`), `PROJECT_STATUS.md`.
+- **Doel:** op verzoek van de gebruiker mergen, `v1.1.0` taggen en de GitHub-release publiceren met handgeschreven release notes voor HACS. Nog niet getest in een echte Home Assistant (zie EFC-04/EFC-05).
+- **Tests/build:** geen codewijziging; CI op de laatste commit vóór deze stap geslaagd (runs 46282074501, 46282079473). Merge-commit, tag en release-run worden hieronder aangevuld zodra ze bestaan.
+- **Vervolgstap:** controleren dat de release-workflow slaagt en het asset `energy-flow-card-pro.js` aan de release hangt; daarna testen in HA.
 
 ### 2026-11-29: 1.1.0 – statistieken, gas, energiedashboard-import, prijsgrafiek
 

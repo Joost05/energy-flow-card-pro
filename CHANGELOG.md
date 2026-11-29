@@ -1,6 +1,6 @@
 # Changelog
 
-## [1.1.0] - Unreleased
+## [1.1.0] - 2026-11-29
 
 ### Added
 - **Gas** node type (`type: gas`): live flow in m³/h (from m³/h, L/h, L/min or kW sensors), today's usage from the meter reading when there is no flow sensor, 24-hour flow graph, usage and cost in the gas popup and in the Home statistics. Gas is never counted in the electrical Home balance.
