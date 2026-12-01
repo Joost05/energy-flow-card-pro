@@ -112,9 +112,18 @@ ha-card.fallback {
 }
 .sub { fill: var(--secondary-text-color, #727272); font-size: 11px; }
 
+/* Routed layouts share bus segments: use opaque tints, so overlapping lines do not add up. */
+.layout-flow .line, .layout-straight .line {
+  opacity: 1; stroke: color-mix(in srgb, var(--c) 38%, var(--ha-card-background, var(--card-background-color, #fff)));
+}
+.layout-flow .connection[data-flow="flowing"] .line, .layout-straight .connection[data-flow="flowing"] .line {
+  opacity: 1; stroke: color-mix(in srgb, var(--c) 72%, var(--ha-card-background, var(--card-background-color, #fff)));
+}
+.layout-flow .connection[data-flow="unknown"] .line, .layout-straight .connection[data-flow="unknown"] .line {
+  opacity: 1; stroke: color-mix(in srgb, var(--c) 50%, var(--ha-card-background, var(--card-background-color, #fff)));
+}
+
 /* Flow-weergave: lijnen zijn de hoofdzaak, nodes blijven rustig en compact. */
-.layout-flow .line { opacity: 0.38; }
-.layout-flow .connection[data-flow="flowing"] .line { opacity: 0.72; }
 .layout-flow .halo { stroke-width: 1; }
 .layout-flow .node[data-status="valid"] .halo,
 .layout-flow .node[data-status="charging"] .halo { opacity: 0.12; }

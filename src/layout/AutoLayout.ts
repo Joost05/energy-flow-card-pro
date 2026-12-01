@@ -274,6 +274,9 @@ function flowLayout(nodes: readonly EnergyNode[], auto: readonly EnergyNode[], l
   const ROW_GAP = 146;
   const TREE_ROW_GAP = 116;
   const MAX_ROW_SLOTS = 5;
+  const MAX_PLAIN_ROWS = 3;
+  // Horizontal room between the devices of two wrapped rows, so the line to the lower one passes between circles.
+  const MIN_STAGGER = NODE_RADIUS + 10;
   const MIN_WIDTH = 520;
   const H_MARGIN = 72;
   const V_MARGIN = 26;
@@ -309,8 +312,13 @@ function flowLayout(nodes: readonly EnergyNode[], auto: readonly EnergyNode[], l
   };
 
   const plainRows: EnergyNode[][] = [];
-  for (let i = 0; i < plainRoots.length; i += MAX_ROW_SLOTS) plainRows.push(plainRoots.slice(i, i + MAX_ROW_SLOTS));
-  const plainWidth = Math.max(0, ...plainRows.map((row) => Math.max(COL, row.length * COL)));
+  const slots = Math.max(MAX_ROW_SLOTS, Math.ceil(plainRoots.length / MAX_PLAIN_ROWS));
+  for (let i = 0; i < plainRoots.length; i += slots) plainRows.push(plainRoots.slice(i, i + slots));
+  // Wrapped rows are shifted by a fraction of the column width instead of standing right below each other.
+  const pitch = Math.max(COL, plainRows.length * MIN_STAGGER);
+  const shift = plainRows.length > 1 ? pitch / plainRows.length : 0;
+  const columns = Math.max(0, ...plainRows.map((row) => row.length));
+  const plainWidth = columns ? columns * pitch + (plainRows.length - 1) * shift : 0;
   const treeWidths = treeRoots.map((root) => subtreeWidth(root));
   const treesWidth = treeWidths.reduce((sum, w) => sum + w, 0) + Math.max(0, treeWidths.length - 1) * REGION_GAP;
   const lowerWidth = plainWidth + (plainWidth && treesWidth ? REGION_GAP : 0) + treesWidth;
@@ -329,10 +337,11 @@ function flowLayout(nodes: readonly EnergyNode[], auto: readonly EnergyNode[], l
   let cursor = (width - lowerWidth) / 2;
 
   if (plainWidth > 0) {
-    const plainCenter = cursor + plainWidth / 2;
     plainRows.forEach((row, rowIndex) => {
       const y = firstRowY + rowIndex * ROW_GAP;
-      row.forEach((node, i) => pts.set(node.id, { x: plainCenter + (i - (row.length - 1) / 2) * COL, y }));
+      // A shorter last row is centred on whole columns, which keeps the shift intact.
+      const start = cursor + pitch / 2 + Math.floor((columns - row.length) / 2) * pitch + rowIndex * shift;
+      row.forEach((node, i) => pts.set(node.id, { x: start + i * pitch, y }));
     });
     cursor += plainWidth + (treesWidth ? REGION_GAP : 0);
   }

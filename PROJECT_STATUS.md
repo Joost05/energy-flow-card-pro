@@ -37,6 +37,19 @@
 
 ## 4. Changelog (nieuwe vermeldingen bovenaan)
 
+### 2026-12-01: PR-branch `pr/2-display-fixes` bijgewerkt
+
+- **Branch:** `pr/2-display-fixes` (vanaf `main`). Nog niet gepusht, geen PR. **Versie:** 1.1.0 (niet verhoogd).
+- **Doel:** de nieuwere wijzigingen van `feat/editor-overview` in de PR-opsplitsing opnemen. Inhoud: zie `CHANGELOG.md` onder Unreleased.
+- **Tests/build (Docker `node:22`):** `npm run check` op deze branch: 196 tests geslaagd, 0 mislukt. `dist/` niet opnieuw gebouwd. Niet apart in Home Assistant getest.
+
+### 2026-11-30: PR-branch `pr/2-display-fixes`
+
+- **Branch:** `pr/2-display-fixes` (vanaf `main`), alleen lokaal: niet gepusht, geen PR. **Versie:** 1.1.0 (niet verhoogd).
+- **Doel:** de wijzigingen in kleinere, logische PR's opsplitsen. Inhoud: zie `CHANGELOG.md` onder Unreleased.
+- **Tests/build (Docker `node:22`):** `npm run check` op deze branch, resultaat: 196 tests geslaagd, 0 mislukt. `dist/` niet opnieuw gebouwd. Deze branch is niet apart in Home Assistant getest.
+- **Vervolgstap:** pushen en PR openen zodra de gebruiker dat vraagt.
+
 ### 2026-11-29: release 1.1.0 voorbereid
 
 - **Branch:** `feature/stats-gas-energy-dashboard` → `main` via PR #14. **Versie:** 1.1.0.
