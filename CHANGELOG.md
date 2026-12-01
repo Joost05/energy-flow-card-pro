@@ -3,6 +3,8 @@
 ## [Unreleased]
 
 ### Fixed
+- Popup: a click is no longer lost when a live value arrives while the button is pressed.
+- Home popup: switching between today, week and month keeps its height while loading.
 - Shared connection lines no longer build up into a thick blotchy bar: lines are opaque, active ones are drawn on top and arrows sit next to their device.
 - Wrapped consumer rows are staggered, so the line to a lower device no longer runs behind the one above.
 - Device names inside a circle are shortened by their width and stay inside the ring.
