@@ -1,7 +1,7 @@
 import type { ResolvedConfig, ResolvedPricingConfig } from '../config/CardConfig';
 import type { Hass } from '../types/hass';
 import { fetchGridFinancialsRange, priceUnitFactor, readPrices } from './pricingHelper';
-import { counterDelta, fetchStatistics, isVolumeUnit, pricedCounter, toStatUnit, type StatBucket } from './statisticsHelper';
+import { counterDelta, counterStep, fetchStatistics, isVolumeUnit, pricedCounter, toStatUnit, type StatBucket } from './statisticsHelper';
 
 export type EnergyStatsPeriod = 'today' | 'week' | 'month';
 
@@ -110,9 +110,7 @@ function deltaForEntity(
   let previous = baseline;
   for (const p of points) {
     if (p.t <= start || p.t > end) continue;
-    let delta = p.v - previous;
-    if (delta < 0) delta = p.v; // total_increasing reset / daily reset
-    if (delta > 0) total += delta;
+    total += counterStep(previous, p.v);
     previous = p.v;
   }
   return total;
@@ -171,9 +169,11 @@ export async function fetchEnergyStats(
 
   // 1. Recorder-statistieken: 5 minuten voor vandaag, per uur voor week en maand.
   const stats = await fetchStatistics(hass, [...counterIds, ...priceIds], start, end, period === 'today' ? '5minute' : 'hour');
+  // Start from the raw state: finiteState already converts Wh/MWh and toStatUnit would do it again.
   const live = (id: string): number | null => {
-    const v = finiteState(hass, id);
-    return v === null ? null : toStatUnit(v, hass.states[id]?.attributes?.unit_of_measurement);
+    const state = hass.states[id];
+    if (!state || finiteState(hass, id) === null) return null;
+    return toStatUnit(Number(String(state.state).replace(',', '.')), state.attributes?.unit_of_measurement);
   };
   const statDelta = new Map<string, number>();
   for (const id of counterIds) {

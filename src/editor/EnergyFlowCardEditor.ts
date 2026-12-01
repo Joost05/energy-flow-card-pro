@@ -1,5 +1,6 @@
 import { CardConfig, ColorConfig, DeviceGroupConfig, PricingConfig, ResolvedConfig, normalizeConfig } from '../config/CardConfig';
 import { hassLanguage, t } from '../helpers/i18n';
+import { emittableConfig, removeFromGroups, replaceNameReferences } from '../helpers/editorConfig';
 import type { ConnectionConfig } from '../models/Connection';
 import { NodeConfig, advancedFieldsFor, fieldLabelKey, generateId } from '../models/Node';
 import { html } from '../renderer/dom';
@@ -110,6 +111,8 @@ export class EnergyFlowCardEditor extends HTMLElement {
   private preview?: HTMLElement & { hass?: Hass };
   /** Uitkomst van de laatste import uit het energiedashboard (getoond onder de knop). */
   private importMessage?: string;
+  /** Groups edited in the editor; incomplete ones are not sent to Home Assistant yet. */
+  private draftGroups = new Set<DeviceGroupConfig>();
 
   constructor() {
     super();
@@ -121,13 +124,16 @@ export class EnergyFlowCardEditor extends HTMLElement {
     // Echo van onze eigen wijziging: niet opnieuw tekenen (focus en open keuzelijsten blijven behouden).
     if (incoming === this.lastEmitted || incoming === stable(this.config)) return;
     this.config = structuredClone(config);
+    this.draftGroups.clear();
     if (!Array.isArray(this.config.nodes)) this.config.nodes = [];
     this.ensureIds();
     this.render();
   }
 
   set hass(hass: Hass) {
+    const previousLanguage = this.uiLang;
     this._hass = hass;
+    if (this.uiLang !== previousLanguage && this.shadowRoot?.hasChildNodes()) this.render();
     this.applyHassToPickers();
     if (this.preview) this.preview.hass = hass;
   }
@@ -160,17 +166,18 @@ export class EnergyFlowCardEditor extends HTMLElement {
 
   private commit(): void {
     this.ensureIds();
-    this.lastEmitted = stable(this.config);
+    const emitted = emittableConfig(this.config, this.draftGroups);
+    this.lastEmitted = stable(emitted);
     // Een kopie, geen verwijzing naar ons eigen (steeds aangepaste) object: Home Assistant herkent een wijziging
     // alleen aan een nieuw object. Anders komen na de eerste wijziging voorbeeld en opslaan niet meer mee.
     this.dispatchEvent(
-      new CustomEvent('config-changed', { detail: { config: structuredClone(this.config) }, bubbles: true, composed: true }),
+      new CustomEvent('config-changed', { detail: { config: structuredClone(emitted) }, bubbles: true, composed: true }),
     );
   }
 
   private resolve(): ResolvedConfig | string {
     try {
-      return normalizeConfig(this.config);
+      return normalizeConfig(emittableConfig(this.config, this.draftGroups));
     } catch (err) {
       return err instanceof Error ? err.message : String(err);
     }
@@ -345,12 +352,15 @@ export class EnergyFlowCardEditor extends HTMLElement {
 
     const name = html('input', { type: 'text', autocomplete: 'off' });
     name.value = node.name ?? '';
+    let previousName = node.name;
     name.addEventListener('input', () => {
       node.name = name.value;
     });
     // Config pas doorgeven als het veld klaar is. Zo kan Home Assistant de editor niet na de eerste letter vervangen.
     name.addEventListener('change', () => {
       node.name = name.value.trim();
+      replaceNameReferences(this.config, node, previousName);
+      if (node.name) previousName = node.name;
       this.commit();
       if (type === 'backup') this.render();
     });
@@ -476,7 +486,9 @@ export class EnergyFlowCardEditor extends HTMLElement {
     const add = html('button', { class: 'btn', type: 'button' }, `+ ${t('ed_add_group', lang)}`);
     add.addEventListener('click', () => {
       const name = `${t('ed_group', lang)} ${this.groups.length + 1}`;
-      this.groups.push({ id: generateId(name, new Set(this.groups.map((g) => g.id ?? ''))), name, display: 'grouped', members: [] });
+      const group: DeviceGroupConfig = { id: generateId(name, new Set(this.groups.map((g) => g.id ?? ''))), name, display: 'grouped', members: [] };
+      this.groups.push(group);
+      this.draftGroups.add(group);
       this.commit();
       this.render();
     });
@@ -513,6 +525,7 @@ export class EnergyFlowCardEditor extends HTMLElement {
         const set = new Set((group.members ?? []).map(String));
         if (cb.checked) set.add(id); else { set.delete(id); if (node.name) set.delete(node.name); }
         group.members = [...set].filter(Boolean);
+        this.draftGroups.add(group);
         this.commit();
       });
       members.append(html('label', { class: 'check' }, cb, node.name || id));
@@ -602,6 +615,8 @@ export class EnergyFlowCardEditor extends HTMLElement {
   private removeDevice(node: NodeConfig): void {
     const index = this.nodes.indexOf(node);
     if (index < 0) return;
+    // Remove from groups first, otherwise a group refers to a device that no longer exists.
+    for (const group of removeFromGroups(this.config, node)) this.draftGroups.add(group);
     const childIds: string[] = [];
     // Apparaten die achter deze node hingen, hangen daarna weer aan Home.
     for (const other of this.nodes) {
@@ -993,7 +1008,7 @@ export class EnergyFlowCardEditor extends HTMLElement {
 
     const card = document.createElement('energy-flow-card-pro') as HTMLElement & { hass?: Hass; setConfig(c: unknown): void };
     try {
-      card.setConfig(this.config);
+      card.setConfig(emittableConfig(this.config, this.draftGroups));
     } catch (err) {
       return this.errorBox(err instanceof Error ? err.message : String(err));
     }

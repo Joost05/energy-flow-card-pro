@@ -1,5 +1,6 @@
 import type { ResolvedPricingConfig } from '../config/CardConfig';
 import type { Hass } from '../types/hass';
+import { counterStep } from './statisticsHelper';
 
 export interface PriceReading {
   importPrice: number | null;
@@ -151,8 +152,7 @@ function integrateCumulativeEnergy(
   for (let i = 1; i < energyPoints.length; i++) {
     const previous = energyPoints[i - 1]!;
     const current = energyPoints[i]!;
-    let delta = current.v - previous.v;
-    if (delta < 0) delta = current.v; // total_increasing reset
+    const delta = counterStep(previous.v, current.v);
     if (delta <= 0) continue;
     total += delta * priceAt(current.t);
   }

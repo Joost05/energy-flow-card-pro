@@ -113,7 +113,14 @@ export class EnergyFlowCard extends HTMLElement {
   }
 
   set hass(hass: Hass) {
+    const previousLanguage = this.language;
     this._hass = hass;
+    // setConfig runs before hass, so fixed texts have to be rebuilt when the language changes.
+    if (this.config && this.language !== previousLanguage) {
+      this.closePopup();
+      this.buildStructure();
+      this.update();
+    }
     if (!this.config?.demo) {
       this.scheduleUpdate();
       this.scheduleHistoryPreload();
@@ -828,6 +835,7 @@ export class EnergyFlowCard extends HTMLElement {
 
     const task = (async () => {
       const value = cfg.demo ? demoEnergyStats(period) : this._hass ? await fetchEnergyStats(this._hass, cfg, period, cfg.pricing) : null;
+      if (this.config !== cfg) return; // reconfigured in the meantime
       this.energyStats.set(period, { value, fetchedAt: Date.now() });
       this.refreshOpenPopup('home');
       if (period === 'today' && cfg.nodes.some((n) => n.type === 'gas')) {
@@ -971,6 +979,7 @@ export class EnergyFlowCard extends HTMLElement {
         if (today?.netCost !== null && today?.netCost !== undefined) balance = -today.netCost;
         else balance = (await fetchTodayGridFinancials(this._hass, importEnergyEntity, exportEnergyEntity, cfg.pricing))?.balance ?? null;
       }
+      if (this.config !== cfg) return;
       this.todayGridBalance = { value: balance, fetchedAt: Date.now() };
       this.refreshOpenPopup(grid.id);
     })();
@@ -1062,6 +1071,7 @@ export class EnergyFlowCard extends HTMLElement {
       const end = Date.now();
       const start = end - HISTORY_HOURS * 3_600_000;
       const raw = await fetchHistoryBatch(hass, entityIds, HISTORY_HOURS, end);
+      if (this.config !== cfg) return;
       const series = new Map<string, Map<number, number>>();
       const timeline = Array.from({ length: HISTORY_BUCKETS }, (_, i) => start + ((end - start) * i) / (HISTORY_BUCKETS - 1));
 
@@ -1129,6 +1139,7 @@ export class EnergyFlowCard extends HTMLElement {
       }
       this.historyBundleFetchedAt = fetchedAt;
     } catch {
+      if (this.config !== cfg) return;
       const fetchedAt = Date.now();
       for (const node of cfg.nodes) if (!this.history.has(node.id)) this.storeHistory(node, { kind: 'none' }, fetchedAt);
       const grid = cfg.nodes.find((n) => n.type === 'grid');

@@ -118,6 +118,15 @@ export function isVolumeUnit(unit: unknown): boolean {
 }
 
 /**
+ * Increase of a rising counter between two readings. As in Home Assistant, only a drop of
+ * more than 10% is a meter reset; a small dip is rounding or noise and counts as zero.
+ */
+export function counterStep(previous: number, current: number): number {
+  if (current >= previous) return current - previous;
+  return current < previous * 0.9 ? Math.max(0, current) : 0;
+}
+
+/**
  * Hoeveel een teller binnen [start, end) is opgelopen. De statistieken dekken alleen afgeronde
  * intervallen; het stuk sinds het laatste interval komt uit de live waarde van de sensor.
  * Geeft null als er geen enkel bruikbaar interval is.
@@ -141,9 +150,7 @@ export function counterDelta(buckets: readonly StatBucket[] | undefined, live: n
   }
   if (used === 0 && lastState === null) return null;
   if (live !== null && lastState !== null && lastEnd < end) {
-    let tail = live - lastState;
-    if (tail < 0) tail = live; // dagteller die net op 0 is gezet
-    if (tail > 0) total += tail;
+    total += counterStep(lastState, live);
   }
   return Math.max(0, total);
 }
@@ -179,9 +186,7 @@ export function pricedCounter(
   }
   if (!any) return null;
   if (live !== null && lastState !== null && lastEnd < end) {
-    let tail = live - lastState;
-    if (tail < 0) tail = live;
-    if (tail > 0) cost += tail * fallbackPrice;
+    cost += counterStep(lastState, live) * fallbackPrice;
   }
   return cost;
 }
