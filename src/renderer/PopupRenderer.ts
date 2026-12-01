@@ -429,6 +429,8 @@ export class Popup {
   private selectedGraphTimestamp?: number;
   private selectedGraphLocked = false;
   private graphInteracting = false;
+  private pointerDown = false;
+  private clicking = false;
   private pendingModel?: PopupModel;
 
   constructor(private readonly onClose: () => void) {
@@ -440,6 +442,24 @@ export class Popup {
     this.el = html('div', { class: 'popup', hidden: '' }, this.panel);
 
     this.closeButton.addEventListener('click', () => this.onClose());
+    this.panel.addEventListener('click', () => { this.clicking = true; }, true);
+    this.panel.addEventListener('click', () => { this.clicking = false; });
+    // Live values arrive every few seconds. Rebuilding while a button is pressed would remove it before the
+    // click happens, so updates wait until the pointer is released.
+    this.panel.addEventListener('pointerdown', () => {
+      this.pointerDown = true;
+      const release = () => {
+        window.removeEventListener('pointerup', release, true);
+        window.removeEventListener('pointercancel', release, true);
+        // After the click event, which follows pointerup.
+        setTimeout(() => {
+          this.pointerDown = false;
+          this.flushPending();
+        }, 0);
+      };
+      window.addEventListener('pointerup', release, true);
+      window.addEventListener('pointercancel', release, true);
+    });
     this.el.addEventListener('click', (ev) => {
       if (ev.target === this.el) this.onClose();
     });
@@ -461,6 +481,7 @@ export class Popup {
     this.selectedGraphTimestamp = undefined;
     this.selectedGraphLocked = false;
     this.graphInteracting = false;
+    this.pointerDown = false;
     this.pendingModel = undefined;
     this.el.removeAttribute('hidden');
     this.update(model);
@@ -477,14 +498,23 @@ export class Popup {
     this.opener = null;
   }
 
+  private flushPending(): void {
+    if (this.graphInteracting || this.pointerDown || !this.pendingModel || !this.isOpen) return;
+    const pending = this.pendingModel;
+    this.pendingModel = undefined;
+    this.update(pending);
+  }
+
   update(model: PopupModel): void {
     // Do not replace the SVG while a pointer is actively dragging across it.
     // Replacing the captured element would end the gesture on mobile/tablet and mouse drag.
     // Keep only the newest live model and render it immediately after pointerup/cancel.
-    if (this.graphInteracting) {
+    // A click handler asking for a redraw runs while pointerDown is still set; it must not wait.
+    if (this.graphInteracting || (this.pointerDown && !this.clicking)) {
       this.pendingModel = model;
       return;
     }
+    this.pendingModel = undefined;
 
     const phaseSig = model.phases ? {
       enabled: model.phases.enabled,
@@ -517,11 +547,7 @@ export class Popup {
       },
       onInteractionChange: (active) => {
         this.graphInteracting = active;
-        if (!active && this.pendingModel) {
-          const pending = this.pendingModel;
-          this.pendingModel = undefined;
-          this.update(pending);
-        }
+        if (!active) this.flushPending();
       },
     };
 
@@ -572,12 +598,11 @@ export class Popup {
         tabs.append(button);
       }
       stats.append(tabs);
-      if (model.energyStats.loading) {
-        stats.append(html('div', { class: 'energy-stats-loading' }, t('loading', language)));
-      } else if (model.energyStats.rows.length === 0) {
-        stats.append(html('div', { class: 'energy-stats-loading' }, t('energy_stats_unavailable', language)));
+      if (model.energyStats.rows.length === 0) {
+        stats.append(html('div', { class: 'energy-stats-loading' }, t(model.energyStats.loading ? 'loading' : 'energy_stats_unavailable', language)));
       } else {
-        const statRows = html('dl', { class: 'energy-stats-rows' });
+        // While loading, placeholder rows keep the popup at the same height.
+        const statRows = html('dl', { class: 'energy-stats-rows', 'aria-busy': String(model.energyStats.loading) });
         for (const row of model.energyStats.rows) statRows.append(html('dt', {}, row.label), html('dd', {}, row.value));
         stats.append(statRows);
       }

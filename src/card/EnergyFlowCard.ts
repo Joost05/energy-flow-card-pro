@@ -800,8 +800,9 @@ export class EnergyFlowCard extends HTMLElement {
     const cfg = this.config!;
     const period = this.energyStatsPeriod;
     const cached = this.energyStats.get(period);
-    const stats = cached?.value ?? null;
-    const loading = this.energyStatsInFlight.has(period) || (!cached && !cfg.demo);
+    // Cached values stay visible while they are refreshed; only a period without any data counts as loading.
+    const loading = !cached && !cfg.demo;
+    const stats = cached ? cached.value : loading ? this.placeholderStats(cfg) : null;
     const rows: PopupRow[] = [];
     if (stats) {
       rows.push(
@@ -826,13 +827,25 @@ export class EnergyFlowCard extends HTMLElement {
     return {
       selected: period,
       loading,
-      rows,
+      rows: loading ? rows.map((row) => ({ label: row.label, value: '…' })) : rows,
       onSelect: (next) => {
         this.energyStatsPeriod = next;
         void this.ensureEnergyStats(next);
         this.refreshOpenPopup('home');
       },
     };
+  }
+
+  /** Which rows to expect: another period's result, or a guess from the configured devices. Values are not shown. */
+  private placeholderStats(cfg: ResolvedConfig): EnergyStats {
+    for (const other of this.energyStats.values()) if (other.value) return other.value;
+    const solar = cfg.nodes.some((n) => n.type === 'solar') ? 0 : null;
+    const gas = cfg.nodes.some((n) => n.type === 'gas') ? 0 : undefined;
+    return {
+      consumptionKWh: 0, importKWh: 0, exportKWh: 0, solarKWh: solar === null ? null : 1,
+      importCost: 0, exportRevenue: 0, netCost: 0, selfConsumptionPct: solar, selfSufficiencyPct: 0,
+      gasUsage: gas, gasCost: gas,
+    } as EnergyStats;
   }
 
   private async ensureEnergyStats(period: EnergyStatsPeriod): Promise<void> {
